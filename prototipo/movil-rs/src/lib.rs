@@ -29,6 +29,7 @@ const MAX_CUERPO: usize = 4 * 1024;
 /// Solo para las rutas que reciben un texto escrito por la persona.
 const MAX_CUERPO_TEXTO: usize = 8 * 1024;
 pub const MAX_RESPUESTA: usize = 900;
+pub const MAX_PREGUNTA: usize = 1000;
 
 pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -41,6 +42,8 @@ pub trait Motor: Send + Sync + 'static {
     fn captura(&self, proyecto: String, fase: String, cual: String) -> Futuro<Result<Option<Vec<u8>>, String>>;
     fn actuar(&self, pedido: Pedido) -> Futuro<Result<(), Rechazo>>;
     fn cuotas(&self) -> Futuro<Result<Value, String>>;
+    /// Consulta de solo lectura a la IA sobre una fase. Gasta cuota.
+    fn preguntar(&self, consulta: Consulta) -> Futuro<Result<String, Rechazo>>;
     fn responder(&self, respuesta: Respuesta) -> Futuro<Result<(), Rechazo>>;
 }
 
@@ -65,6 +68,16 @@ pub struct Respuesta {
     pub fase: String,
     pub mision: String,
     pub respuesta: String,
+    pub confirmado: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Consulta {
+    #[serde(skip)]
+    pub proyecto: String,
+    pub fase: String,
+    pub pregunta: String,
     pub confirmado: bool,
 }
 
@@ -142,6 +155,7 @@ impl Puerta {
             .route("/v1/proyectos/{id}/fases/{fase}/capturas/{cual}", get(captura))
             .route("/v1/proyectos/{id}/acciones", post(actuar))
             .route("/v1/proyectos/{id}/respuestas", post(responder).layer(DefaultBodyLimit::max(MAX_CUERPO_TEXTO)))
+            .route("/v1/proyectos/{id}/preguntas", post(preguntar).layer(DefaultBodyLimit::max(MAX_CUERPO_TEXTO)))
             .route("/v1/vinculo", delete(desvincular))
             .route_layer(middleware::from_fn_with_state(self.clone(), autorizar))
             .route("/v1/vincular", post(vincular))
@@ -292,6 +306,16 @@ async fn responder(State(p): State<Puerta>, Ruta(id): Ruta<String>, Json(mut r):
     }
     r.proyecto = id;
     terminar(p.motor.responder(r), StatusCode::ACCEPTED, |()| json!({ "ok": true })).await
+}
+
+async fn preguntar(State(p): State<Puerta>, Ruta(id): Ruta<String>, Json(mut c): Json<Consulta>) -> Response {
+    if !c.confirmado { return fallo(StatusCode::BAD_REQUEST, "sin_confirmar", "Confirmá la pregunta."); }
+    match texto_valido(&c.pregunta, MAX_PREGUNTA) {
+        Ok(t) => c.pregunta = t,
+        Err(m) => return fallo(StatusCode::BAD_REQUEST, "texto", &m),
+    }
+    c.proyecto = id;
+    terminar(p.motor.preguntar(c), StatusCode::OK, |texto| json!({ "respuesta": texto })).await
 }
 
 /// Aunque el teléfono pierda la señal, lo que ya empezó termina.

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use fiber_rs::resumen_movil::{self, AccionMovil, CapturaMovil};
 use crate::cuotas::resumen::ResumenCuotaCuenta;
-use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
+use movil_rs::{EstadoPuerta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta, Consulta};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
@@ -105,6 +105,13 @@ impl Motor for MotorQuimera {
         })
     }
 
+    fn preguntar(&self, c: Consulta) -> Futuro<Result<String, Rechazo>> {
+        let app = self.0.clone();
+        Box::pin(async move {
+            crate::plan_vivo::preguntar_desde_telefono(app, c.proyecto, c.fase, &c.pregunta).await.map_err(|e| rechazo_pregunta(&e))
+        })
+    }
+
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         let app = self.0.clone();
         Box::pin(async move {
@@ -115,6 +122,11 @@ impl Motor for MotorQuimera {
             crate::cerebro::cerebro(app, "responder".into(), datos).await.map(|_| ()).map_err(|e| rechazo_respuesta(&e))
         })
     }
+}
+
+fn rechazo_pregunta(error: &str) -> Rechazo {
+    if error == crate::asistente::OCUPADO { return Rechazo::NoDisponible("Claude está contestando otra pregunta. Probá en un momento.".into()); }
+    Rechazo::Fallo(fiber_rs::ahora_fase::lenguaje_llano(error, "Claude no pudo responder. Probá de nuevo en un momento."))
 }
 
 /// Lo que el teléfono necesita de una cuenta. El motivo técnico se queda en la Mac.
@@ -196,6 +208,18 @@ mod tests {
         let v = cuenta(sin);
         assert!(v["sesion"].is_null());
         assert_eq!(v["motivo"], "No se pudo leer la cuota.");
+    }
+
+    #[test]
+    fn preguntar_sin_ventana_queda_solo_para_el_telefono() {
+        // El escritorio conserva su control y la entrada sin ventana no es un comando de la interfaz.
+        let (asistente, lib) = (include_str!("asistente.rs"), include_str!("lib.rs"));
+        let escritorio = asistente.split("pub(crate) async fn ejecutar_consulta_estructurada").nth(1).unwrap().split("consulta_sin_ventana(").next().unwrap();
+        assert!(escritorio.contains("is_focused") && escritorio.contains("return Err"));
+        assert!(!lib.contains("consulta_sin_ventana") && !lib.contains("preguntar_desde_telefono"));
+        assert!(matches!(rechazo_pregunta(crate::asistente::OCUPADO), Rechazo::NoDisponible(_)));
+        let Rechazo::Fallo(m) = rechazo_pregunta("stderr: {\"x\"} CLI_FAILED") else { panic!() };
+        assert!(!m.contains("stderr"));
     }
 
     #[test]

@@ -8,6 +8,14 @@ enum Destino: Hashable {
     var origen: String { switch self { case .proyecto(let id): id; case .fase(let p, let f): "\(p)/\(f)" } }
 }
 
+/// Una pregunta a la IA y lo que contestó. Vive hasta que se cierra la app.
+struct Turno: Identifiable, Equatable {
+    enum Estado: Equatable { case esperando, lista(String), fallida(String) }
+    let id = UUID()
+    let pregunta: String
+    var estado = Estado.esperando
+}
+
 /// Estado de la app. Consulta la Mac mientras está a la vista y nunca supone el resultado de una acción.
 @MainActor @Observable
 final class Almacen {
@@ -25,6 +33,9 @@ final class Almacen {
     private(set) var ultimaLectura: Date?
     /// Proyectos con una acción enviada cuyo efecto aún no se ve.
     private(set) var ocupados: Set<String> = []
+    private(set) var charlas: [Destino: [Turno]] = [:]
+    /// La Mac atiende una consulta a la vez, sin importar la fase.
+    private(set) var preguntando = false
     var mensaje: String?
     /// Respuestas a medio escribir, por pregunta: cerrar la hoja o perder la señal no las borra.
     var borradores: [String: String] = [:]
@@ -150,6 +161,23 @@ final class Almacen {
         return enviada
     }
 
+    /// Sigue aunque se cierre la hoja: la cuota ya se está usando y la respuesta no se pierde.
+    func preguntar(_ texto: String, sobre destino: Destino) {
+        guard let conexion, case .fase(let proyecto, let fase) = destino, !preguntando else { return }
+        let turno = Turno(pregunta: Texto.limpio(texto))
+        charlas[destino, default: []].append(turno)
+        preguntando = true
+        Task {
+            var estado: Turno.Estado
+            do { estado = .lista(try await Cliente(conexion: conexion).preguntar(turno.pregunta, fase: fase, en: proyecto)) } catch {
+                estado = .fallida((error as? Falla)?.texto ?? Falla.sinConexion.texto)
+            }
+            preguntando = false
+            guard conexion == self.conexion, let i = charlas[destino]?.firstIndex(where: { $0.id == turno.id }) else { return }
+            charlas[destino]?[i].estado = estado
+        }
+    }
+
     // MARK: Vinculación
 
     func vincular(_ codigo: CodigoMac, nombre: String) async {
@@ -204,19 +232,21 @@ final class Almacen {
         fallaCuotas = nil
         armadas = []
         borradores = [:]
+        charlas = [:]
         vinculacion = .ninguna
         cargado = false
         falla = nil
     }
 
     #if DEBUG
-    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:], cuotas: [Cuota]? = nil) -> Almacen {
+    static func muestra(_ lista: Lista, detalles: [Detalle] = [], fases: [Destino: DetalleFase] = [:], cuotas: [Cuota]? = nil, charlas: [Destino: [Turno]] = [:]) -> Almacen {
 
         let a = Almacen(conexion: Conexion(direccion: "100.64.0.1:8790", token: "muestra", equipo: lista.equipo))
         a.proyectos = lista.proyectos
         a.detalles = Dictionary(uniqueKeysWithValues: detalles.map { ($0.proyecto.id, $0) })
         a.fases = fases
         a.cuotas = cuotas
+        a.charlas = charlas
         a.cargado = true
         a.ultimaLectura = .now
         return a

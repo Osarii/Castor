@@ -1,6 +1,6 @@
 //! Puerta con proyectos de mentira, en localhost, para probar la app en el simulador sin tocar Quimera.
 //! Muestra el código por pantalla y aprueba sola a los dos segundos.
-use movil_rs::{Futuro, Motor, PUERTO, Pedido, Puerta, Rechazo, Respuesta};
+use movil_rs::{Consulta, Futuro, Motor, PUERTO, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -106,6 +106,16 @@ impl Motor for Demo {
                 { "id": "claude:2", "agente": "Claude", "cuenta": "Trabajo", "sesion": { "disponible": 91, "reinicio": null }, "semana": null, "motivo": null },
                 { "id": "agy:p", "agente": "Gravity", "cuenta": "Predeterminada", "sesion": null, "semana": null, "motivo": "No se pudo leer la cuota." }
             ]))
+        })
+    }
+    fn preguntar(&self, c: Consulta) -> Futuro<Result<String, Rechazo>> {
+        println!("pregunta: {c:?}");
+        // Más que la espera normal del cliente, para comprobar que esta consulta aguanta.
+        let espera = if c.pregunta.contains("lenta") { 14 } else { 2 };
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_secs(espera)).await;
+            if c.pregunta.contains("ocupada") { return Err(Rechazo::NoDisponible("Claude está contestando otra pregunta. Probá en un momento.".into())); }
+            Ok("Falta un paso de dos. La base ya está creada y ahora el agente termina la pantalla principal.\n\nLas 48 pruebas pasan, así que después de esto solo queda la revisión.".into())
         })
     }
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {

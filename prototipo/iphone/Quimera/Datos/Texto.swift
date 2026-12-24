@@ -3,6 +3,7 @@ import Foundation
 /// Límites de lo que se escribe en el teléfono. La Mac los vuelve a comprobar.
 enum Texto {
     static let maximoRespuesta = 900
+    static let maximoPregunta = 1000
 
     static func limpio(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 

@@ -1,9 +1,9 @@
-use movil_rs::{Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
+use movil_rs::{Consulta, Futuro, Motor, Pedido, Puerta, Rechazo, Respuesta};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-struct Falso(Mutex<Vec<Pedido>>, Mutex<Vec<Respuesta>>);
+struct Falso(Mutex<Vec<Pedido>>, Mutex<Vec<Respuesta>>, Mutex<Vec<Consulta>>);
 impl Motor for Falso {
     fn listar(&self) -> Futuro<Result<Value, String>> { Box::pin(async { Ok(json!([{ "id": "a" }])) }) }
     fn detalle(&self, id: String) -> Futuro<Result<Option<Value>, String>> {
@@ -20,6 +20,10 @@ impl Motor for Falso {
         Box::pin(async move { Ok((fase == "f" && cual == "antes").then(|| vec![1, 2, 3])) })
     }
     fn cuotas(&self) -> Futuro<Result<Value, String>> { Box::pin(async { Ok(json!([{ "id": "codex:1" }])) }) }
+    fn preguntar(&self, c: Consulta) -> Futuro<Result<String, Rechazo>> {
+        self.2.lock().unwrap().push(c.clone());
+        Box::pin(async move { if c.fase == "ocupada" { Err(Rechazo::NoDisponible("Otra pregunta.".into())) } else { Ok("Falta poco.".into()) } })
+    }
     fn responder(&self, r: Respuesta) -> Futuro<Result<(), Rechazo>> {
         self.1.lock().unwrap().push(r.clone());
         Box::pin(async move { if r.mision == "vigente" { Ok(()) } else { Err(Rechazo::NoDisponible("Ya cambió.".into())) } })
@@ -164,4 +168,23 @@ async fn las_fases_y_sus_capturas_exigen_un_telefono_aprobado() {
     assert_eq!((r.headers()["content-type"].to_str().unwrap(), r.headers()["cache-control"].to_str().unwrap()), ("image/png", "no-store"));
     assert_eq!(r.bytes().await.unwrap().as_ref(), [1, 2, 3]);
     assert_eq!(b.pedir("/v1/proyectos/a/fases/f/capturas/cap-1", &token).await.0, 404);
+}
+
+#[tokio::test]
+async fn preguntar_a_la_ia_exige_permiso_y_confirmacion() {
+    let b = banco().await;
+    let token = b.vincular().await;
+    let q = |fase: &str, texto: &str, confirmado: bool| json!({ "fase": fase, "pregunta": texto, "confirmado": confirmado });
+    assert_eq!(b.enviar("preguntas", &token, q("f", "¿Falta mucho?", true)).await, 403);
+    b.puerta.aprobar(&b.puerta.estado().solicitud.unwrap().id).unwrap();
+    assert_eq!(b.enviar("preguntas", &token, q("f", "¿Falta mucho?", false)).await, 400);
+    assert_eq!(b.enviar("preguntas", &token, q("f", &"a".repeat(1001), true)).await, 400);
+    let mut cuenta = q("f", "¿Falta mucho?", true);
+    cuenta["cuenta"] = json!("otra");
+    assert_eq!(b.enviar("preguntas", &token, cuenta).await, 422);
+    assert!(b.motor.2.lock().unwrap().is_empty());
+    assert_eq!(b.enviar("preguntas", &token, q("ocupada", "¿Falta mucho?", true)).await, 409);
+    let r = b.http.post(format!("{}/v1/proyectos/a/preguntas", b.url)).bearer_auth(&token).json(&q("f", " ¿Falta mucho? ", true)).send().await.unwrap();
+    assert_eq!((r.status().as_u16(), r.json::<Value>().await.unwrap()), (200, json!({ "respuesta": "Falta poco." })));
+    assert_eq!(b.motor.2.lock().unwrap()[1], Consulta { proyecto: "a".into(), fase: "f".into(), pregunta: "¿Falta mucho?".into(), confirmado: true });
 }

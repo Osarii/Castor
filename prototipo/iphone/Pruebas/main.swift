@@ -67,7 +67,7 @@ let base = Date(timeIntervalSince1970: 1_798_135_200) // jueves 24 de diciembre 
 @MainActor func reinicio(_ s: Double) -> String { Ventana(disponible: 1, reinicio: base.timeIntervalSince1970 + s).cuando(ahora: base, calendario: tico) ?? "nada" }
 comprobar(reinicio(3600).contains("hoy, 1:00") && reinicio(86_400).contains("mañana") && reinicio(3 * 86_400).contains("domingo") && reinicio(9 * 86_400).contains("9 días") && reinicio(-5) == "nada", "dice cuándo se reinicia: \(reinicio(3600))")
 let destinoFase = Destino.fase(proyecto: "v", fase: "fase-1")
-let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista], cuotas: cuotas)
+let a = Almacen.muestra(lista, detalles: [dv, dr], fases: [destinoFase: faseLista], cuotas: cuotas, charlas: [destinoFase: [Turno(pregunta: "¿Qué hizo hasta ahora?", estado: .lista("Guardó los libros en la Mac y alineó el audio con el texto. Las 48 pruebas pasan.")), Turno(pregunta: "¿Cuánto le falta?")]])
 comprobar(a.destacado?.id == "v" && a.pendientes.map(\.id) == ["b"], "la portada muestra lo que se mueve")
 
 comprobar(Cronometro.texto(65) == "1:05" && Cronometro.texto(3_725) == "1:02:05", "el cronómetro muestra minutos y horas")
@@ -83,6 +83,8 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
         let l = try await c.lista()
         comprobar(l.proyectos.count == 4, "aprobado, lee los proyectos")
         comprobar(try await c.cuotas().count == 4, "lee las cuotas")
+        comprobar(try await c.preguntar("¿lenta?", fase: "fase-3", en: "v").contains("Falta un paso"), "espera una respuesta que tarda 14 segundos")
+        do { _ = try await c.preguntar("ocupada", fase: "fase-3", en: "v"); comprobar(false, "si Claude está ocupado lo dice") } catch { comprobar((error as? Falla)?.texto.contains("otra pregunta") == true, "si Claude está ocupado lo dice") }
         let f = try await c.fase("fase-1", de: "v")
         comprobar(f.capturas.count == 3, "lee una fase")
         comprobar(try await c.captura(.despues, fase: "fase-1", de: "v").starts(with: [0x89, 0x50]), "trae la captura")
@@ -128,6 +130,8 @@ if CommandLine.arguments.count > 1 {
     foto("1-proyectos", Principal())
     foto("2-proyecto", EnProyecto())
     foto("2b-fase", PantallaFase(destino: destinoFase))
+    foto("2c-preguntar", PantallaPreguntar(destino: destinoFase, titulo: faseLista.titulo))
+    foto("2d-sugerencias", PantallaPreguntar(destino: .fase(proyecto: "v", fase: "fase-2"), titulo: "Biblioteca de escritorio"))
     foto("3-te-necesita", Principal(seccion: .atencion))
     foto("3b-pregunta", Pedido(proyecto: Proyecto(id: "n", titulo: "NetRadar", estado: .atencion, fases: lista.proyectos[3].fases, faseActual: 2, ahora: nil, agente: nil, aviso: conPregunta, acciones: [])).background(Color.rojo))
     foto("3c-respuesta", PantallaRespuesta(aviso: conPregunta, proyecto: lista.proyectos[3]))

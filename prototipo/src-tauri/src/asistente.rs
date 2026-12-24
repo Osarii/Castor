@@ -7,6 +7,7 @@ use serde::Serialize;
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tauri::{Emitter, Manager};
 
+pub(crate) const OCUPADO: &str = "Ya hay una consulta en curso";
 static ACTIVA: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
 #[derive(Serialize)]
 pub struct Disponibilidad { proveedores: Vec<IA>, version: String, cuenta: String }
@@ -35,7 +36,7 @@ fn reservar(id: String) -> Result<Arc<AtomicBool>, String> {
     if uuid::Uuid::parse_str(&id).is_err() { return Err("Identificador inválido".into()); }
     let cancel = Arc::new(AtomicBool::new(false));
     let mut a = ACTIVA.lock().map_err(|_| "Asistente ocupado")?;
-    if a.is_some() { return Err("Ya hay una consulta en curso".into()); }
+    if a.is_some() { return Err(OCUPADO.into()); }
     *a = Some((id, cancel.clone()));
     Ok(cancel)
 }
@@ -89,6 +90,21 @@ pub(crate) async fn ejecutar_consulta_estructurada(
     if !app.get_window("main").is_some_and(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false)) {
         return Err("Vuelve a Quimera para consultar al asistente".into());
     }
+    consulta_sin_ventana(app, id, proveedor, cuenta, instrucciones, esquema, datos).await
+}
+
+/// La misma consulta sin exigir que Quimera esté al frente. Es solo para el teléfono vinculado, que confirma
+/// cada pregunta: no se expone como comando de la interfaz.
+pub(crate) async fn consulta_sin_ventana(
+    app: tauri::AppHandle,
+    id: String,
+    proveedor: IA,
+    cuenta: Option<String>,
+    instrucciones: String,
+    esquema: String,
+    datos: String,
+) -> Result<String, String> {
+    if crate::prueba_ui::activa() { return Err("Las consultas a la IA están desactivadas en el modo de prueba".into()); }
     let cancel = reservar(id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let _turno = Turno;

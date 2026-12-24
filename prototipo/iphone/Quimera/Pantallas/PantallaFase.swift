@@ -6,6 +6,7 @@ struct PantallaFase: View {
     @Environment(Almacen.self) private var almacen
     @Environment(\.dismiss) private var cerrar
     let destino: Destino
+    @State private var preguntando = false
 
     private var fase: DetalleFase? { almacen.fases[destino] }
     private var proyecto: Proyecto? { if case .fase(let id, _) = destino { almacen.proyecto(id) } else { nil } }
@@ -29,6 +30,7 @@ struct PantallaFase: View {
         .scrollIndicators(.hidden)
         .background(Color.fondo)
         .task { await almacen.seguirFase(destino) }
+        .sheet(isPresented: $preguntando) { if let f = fase { PantallaPreguntar(destino: destino, titulo: f.titulo) } }
     }
 
     @ViewBuilder private func contenido(_ f: DetalleFase) -> some View {
@@ -41,6 +43,7 @@ struct PantallaFase: View {
             VStack(alignment: .leading, spacing: 4) { ForEach(datos, id: \.self) { Text($0) } }
                 .font(.title3.weight(.semibold)).foregroundStyle(Color.crema).padding(.top, 20)
         }
+        Button("Preguntarle a la IA") { preguntando = true }.buttonStyle(BotonLleno(fondo: .panel, tinta: .texto)).padding(.top, 24)
         if !f.capturas.isEmpty { Capturas(destino: destino, disponibles: f.capturas.filter { $0 != .desconocida }).padding(.top, 30) }
         if !f.pasos.isEmpty { parte("Pasos del plan") { ForEach(Array(f.pasos.enumerated()), id: \.offset) { _, p in paso(p) } } }
         if !f.supuestos.isEmpty {

@@ -7,6 +7,7 @@ struct PantallaProyecto: View {
     let salto: Namespace.ID
     let irAtencion: () -> Void
     @State private var porConfirmar: AccionPosible?
+    @State private var preguntando = false
 
     private var detalle: Detalle? { almacen.detalles[id] }
     /// La lista se renueva para toda la app; el detalle solo mientras se mira.
@@ -23,6 +24,7 @@ struct PantallaProyecto: View {
                     if p.estado == .atencion { atencion(p).padding(.top, 24).transition(Asomar()) } else if let d = detalle, p.estado == .trabajando { Actividad(detalle: d).padding(.top, 24).transition(Asomar()) }
                     else if detalle == nil { Cargador(tamano: 64).frame(maxWidth: .infinity).padding(.top, 40).transition(.opacity) }
                     controles(p).padding(.top, 20)
+                    if p.fase != nil { Button("Preguntarle a la IA") { preguntando = true }.buttonStyle(BotonLleno(fondo: .panel, tinta: .texto)).padding(.top, 12) }
                     Fases(proyecto: id, fases: p.fases, actual: p.faseActual, salto: salto).padding(.top, 34)
                 }
                 .padding(.horizontal, 24)
@@ -38,6 +40,7 @@ struct PantallaProyecto: View {
         .scrollIndicators(.hidden)
         .background(Color.fondo)
         .task { await almacen.seguirDetalle(id) }
+        .sheet(isPresented: $preguntando) { if let f = proyecto?.fase { PantallaPreguntar(destino: .fase(proyecto: id, fase: f.id), titulo: f.titulo) } }
         .confirmationDialog(pregunta.titulo, isPresented: Binding(get: { porConfirmar != nil }, set: { if !$0 { porConfirmar = nil } }), titleVisibility: .visible, presenting: porConfirmar) { a in
             Button(pregunta.boton, role: a.accion == .cancelarFase ? .destructive : nil) { Task { await almacen.actuar(a, en: id) } }
             Button("Volver", role: .cancel) {}
