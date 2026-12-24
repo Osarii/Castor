@@ -196,6 +196,22 @@ details{margin-top:26px;color:var(--txt2)}summary{font-weight:600;cursor:default
 .av svg{width:44px;height:44px;grid-row:1/3}.av b{grid-column:2}.av span{grid-column:2/4}.av time{font-size:13px;color:var(--txt2);grid-column:3;grid-row:1}
 .tec{position:relative;z-index:0}.tec::before{content:'';position:absolute;inset:6px 7px 9px;z-index:-1;border-radius:6px;background:linear-gradient(170deg,var(--l3),var(--l1) 75%)}.graba .tec::before{background:linear-gradient(170deg,var(--p3),var(--p1) 75%)}
 @media(prefers-reduced-motion:reduce){.linea,.linea::before{transition:none}.linea:is(:hover,:focus-within){transform:none}}
+
+/* caminos con movimiento */
+.cam,.tramo{fill:none;stroke-width:7}.cam{stroke:var(--p3)}.tramo{stroke:var(--l1);stroke-dasharray:26 200;stroke-dashoffset:26;animation:recorre 2.8s cubic-bezier(.45,0,.35,1) infinite}
+.tramo.corta{stroke:var(--a1);animation:vuelve 3.2s cubic-bezier(.45,0,.35,1) infinite}
+@keyframes recorre{0%{stroke-dashoffset:26}78%,100%{stroke-dashoffset:-101}}
+@keyframes vuelve{0%,100%{stroke-dashoffset:26}45%,58%{stroke-dashoffset:-30}}
+@media(prefers-reduced-motion:reduce){.tramo{animation:none;stroke-dasharray:none}.tramo.corta{stroke-dasharray:4 3}}
+/* card sobria */
+#trazos{z-index:1!important}
+.tarjeta{padding:0;margin:22px 0 14px}.tarjeta::before{display:none}
+[data-dis=piezas] .tarjeta .escena{--c:22px;clip-path:polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 13px) 100%,0 100%);background:color-mix(in srgb,var(--p2) 62%,var(--fondo));gap:8px}
+[data-dis=piezas][data-theme=light] .tarjeta .escena{background:#dad4de}
+.enc{min-height:0;padding-top:16px;margin:0}.enc b{padding:0;background:none!important;clip-path:none}.enc span{padding:0}
+.linea,[data-dis=piezas][data-theme=light] .linea{background:none;clip-path:none;margin:0;padding:12px 0;border-top:1px solid color-mix(in srgb,var(--hilo) 45%,transparent)}
+.tarjeta+.linea{border-top-color:transparent!important}
+.linea::before{left:-16px;top:16px;bottom:16px;width:4px;background:var(--titulo-c);opacity:0;clip-path:none}.linea:is(:hover,:focus-within)::before{width:4px;opacity:1}.linea:has(small.rojo)::before{opacity:1}.linea:is(:hover,:focus-within){transform:none}
 </style>
 </head>
 <body>
@@ -274,7 +290,7 @@ function gradas(k){const M=['Chico','Mediano','Grande','El más capaz'];return M
 const D={
 cuenta(){const p=est===1;return cab(p?'Confirmá tu correo nuevo':'Jared',p?'Mandamos un enlace a nuevo@ejemplo.com. Mientras tanto seguís con el de siempre.':'Tu cuenta y lo que tiene conectado.',p?b('Ya lo confirmé','lleno')+b('Mandar otra vez'):'')
 +'<div class="escena"><svg viewBox="0 0 960 290" role="img" aria-label="GitHub conectado. Correo '+(p?'por confirmar':'confirmado')+'">'
-+'<path d="M352 92L392 52H900" fill="none" stroke="var(--l1)" stroke-width="7"/><path d="M352 198L392 238H900" fill="none" stroke="var('+(p?'--a1':'--l1')+')" stroke-width="7" '+(p?'stroke-dasharray="26 13"':'')+'/>'
++['M352 92L392 52H900','M352 198L392 238H900'].map((d,i)=>'<path class="cam" d="'+d+'"/><path class="tramo'+(p&&i?' corta':'')+'" pathLength="100" style="animation-delay:'+(.9+i*.55)+'s" d="'+d+'"/>').join('')
 +'<g transform="translate(222 145) scale(2.75)">'+FIG[p?'cta1':'cta0'].replace(/^<svg[^>]*>|<\/svg>$/g,'')+'</g><text class="gr" x="222" y="168" text-anchor="middle" style="font-size:72px">J</text>'
 +'<text x="408" y="36">GitHub</text><text class="t2" x="408" y="82">@Osarii · así entrás</text><text x="408" y="222">Correo</text><text class="t2 '+(p?'rj':'')+'" x="408" y="268">'+(p?'nuevo@ejemplo.com · sin confirmar':'jared@ejemplo.com · confirmado')+'</text></svg></div>'
 +lin('Correo','El actual se conserva hasta confirmar el cambio.',b('Comprobar','ch disc')+b('Cambiar','ch','data-ed'))+'<form class="editar" hidden onsubmit="return false"><input class="campo" type="email" aria-label="Correo nuevo" placeholder="Correo nuevo">'+b('Mandar confirmación','ch lleno')+'</form>'+lin('Sesión','Para volver a entrar vas a necesitar GitHub.',b('Cerrar sesión','ch'))},
@@ -311,16 +327,14 @@ const B=bl.getBoundingClientRect(),m=me.getBoundingClientRect(),a=act.getBoundin
 const g=document.createElement('div');g.id='guia';g.style.width=m.width+'px';g.style.height=a.height+'px';g.style.transform='translateY('+(a.top-m.top)+'px)';me.prepend(g);
 if(antes!==null&&!z)g.animate([{transform:'translateY('+antes+'px)'},{transform:'translateY('+(a.top-m.top)+'px)'}],{duration:260,easing:EXPO});antes=a.top-m.top;
 const f=document.createElement('div');f.className='fondo3';f.innerHTML='<i>'+FIG.cta0+'</i><i>'+FIG.bien+'</i>';bl.prepend(f);
-if(m.bottom<e.top&&m.width>400)return;
-const x0=a.right-B.left,y0=a.top-B.top+a.height/2,xe=e.left-B.left,yt=e.top-B.top,yb=e.bottom-B.top,xr=e.right-B.left,cx=(x0+xe)/2;
-const lin3=(dx,yf,fin)=>{const x=cx+dx,y=y0+dx*.35,s=Math.sign(yf-y)||1,q=Math.abs(yf-y),k=Math.min(14,q/2);return 'M'+x0+' '+y+(q<30?'H'+(x-q*.3)+'L'+(x+q*.3)+' '+yf:'H'+(x-k*.6)+'L'+x+' '+(y+s*k)+'V'+(yf-s*k)+'L'+(x+k*.6)+' '+yf)+fin};
+const xe=e.left-B.left+.5,yt=e.top-B.top+.5,yb=e.bottom-B.top-.5,xr=e.right-B.left-.5;
 const v=document.createElementNS('http://www.w3.org/2000/svg','svg');v.id='trazos';
-v.innerHTML='<path d="'+lin3(0,yt,'H'+xr+'V'+(yb-34)+'L'+(xr-20)+' '+yb+'H'+(xr-190))+'" stroke="var(--titulo-c)" stroke-width="2"/><path d="'+lin3(-9,yb,'H'+(xe+230))+'" stroke="var(--hilo)" stroke-width="2"/><path d="'+lin3(9,yt+9,'H'+(xe-2))+'" stroke="var(--hilo)" stroke-width="5"/>';bl.prepend(v);
+v.innerHTML='<path d="M'+xe+' '+yt+'H'+xr+'V'+(yb-22)+'L'+(xr-13)+' '+yb+'H'+xe+'Z" stroke="var(--hilo)" stroke-width="1"/>';bl.prepend(v);
 if(!z)v.querySelectorAll('path').forEach((p,i)=>{const L=p.getTotalLength();p.style.strokeDasharray=L;p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:[620,430,300][i],delay:i*45,easing:'cubic-bezier(.45,0,.15,1)',fill:'backwards'}).onfinish=()=>p.style.strokeDasharray=''})}
 /* los paneles se despliegan y las filas entran por capas */
 function desplegar(){if(quieto()||document.documentElement.dataset.dis!=='piezas'||!D[pant])return;const h=document.querySelector('.cab h1');if(h)descifrar(h);
-const P0='polygon(20px 49%,100% 49%,100% 50%,calc(100% - 20px) 51%,0 51%,0 50%)',P1='polygon(20px 0,100% 0,100% calc(100% - 34px),calc(100% - 20px) 100%,0 100%,0 34px)';
-const e=document.querySelector('.escena');e&&e.animate([{clipPath:'polygon(0 49%,0 49%,0 50%,0 51%,0 51%,0 50%)'},{clipPath:P0,offset:.42},{clipPath:P1}],{duration:640,delay:120,easing:EXPO,fill:'backwards'});
+const P0='polygon(0 49%,100% 49%,100% 50%,calc(100% - 13px) 51%,0 51%)',P1='polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 13px) 100%,0 100%)';
+const e=document.querySelector('.escena');e&&e.animate([{clipPath:'polygon(0 49%,0 49%,0 50%,0 51%,0 51%)'},{clipPath:P0,offset:.42},{clipPath:P1}],{duration:640,delay:120,easing:EXPO,fill:'backwards'});
 document.querySelectorAll('.cab p,.cab>div+div').forEach((n,i)=>n.animate([{opacity:0,transform:'translateX(-18px)'},{opacity:1,transform:'none'}],{duration:320,delay:260+i*70,easing:EXPO,fill:'backwards'}));
 document.querySelectorAll('.linea').forEach((n,i)=>n.animate([{opacity:0,transform:'translateX(-46px) skewX(-12deg)',clipPath:'inset(0 100% 0 -20px)'},{opacity:1,transform:'none',clipPath:'inset(0 -20px 0 -20px)'}],{duration:420,delay:380+i*65,easing:EXPO,fill:'backwards'}));
 document.querySelectorAll('.esq').forEach((n,i)=>n.animate([{opacity:0,translate:(i?'-60px -40px':'60px 40px')},{opacity:1,translate:'0 0'}],{duration:420,delay:220,easing:EXPO,fill:'backwards'}));
@@ -336,8 +350,8 @@ cuotas:()=>['Lo que queda','Semana y 5 horas'],
 reglas:()=>['Escalera de Codex',escalera?'Ahora usa Grande':'Apagada']};
 /* arma la card: placa de atrás, escena, encabezado, piso y esquinas */
 function armarCard(){const e=document.querySelector('.escena');if(!e||document.documentElement.dataset.dis!=='piezas'||e.closest('.tarjeta'))return;const [a,b2,mal]=ENC[pant](),t=document.createElement('div');t.className='tarjeta';e.replaceWith(t);
-const q='<svg class="esq" viewBox="0 0 74 46" aria-hidden="true"><path d="M0 46V30L18 0H74L70 7H22L7 32V46Z"/></svg>';t.innerHTML=q+q;t.insertBefore(e,t.lastChild);
-e.insertAdjacentHTML('afterbegin','<div class="enc"><b>'+a+'</b><span class="'+(mal?'mal':'')+'">'+b2+'</span></div>');e.insertAdjacentHTML('beforeend','<div class="piso"><i></i></div>')}
+const q='';/*<svg class="esq" viewBox="0 0 74 46" aria-hidden="true"><path d="M0 46V30L18 0H74L70 7H22L7 32V46Z"/></svg>*/t.append(e);
+e.insertAdjacentHTML('afterbegin','<div class="enc"><b>'+a+'</b><span class="'+(mal?'mal':'')+'">'+b2+'</span></div>');}
 function mover(){armarCard();const c=[pant,est,document.documentElement.dataset.dis].join();trazar();if(c!==huella){huella=c;desplegar()}}
 addEventListener('resize',()=>{antes=null;trazar()});
 function vivir(){cancelAnimationFrame(reloj);const q=matchMedia('(prefers-reduced-motion: reduce)').matches,cl=pant+est+document.documentElement.dataset.dis,entra=cl!==ultima&&!q;ultima=cl;const t0=performance.now();let ult=0;
