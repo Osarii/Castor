@@ -28,7 +28,7 @@
       <Camino puntos={[[222, y0(i)], [234 + Math.abs(y(i) - y0(i)) * .7, y(i)], [fin, y(i)]]} tono={f.tono} retraso={1 + i * .35} />
     {/each}{#if final && ancho >= 640}{@render final(fin + 14, cy)}{/if}{/if}
   </svg>
-  <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto {lados} cambia />{#if numero !== undefined}<b>{numero}</b>{/if}</div>
+  <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto {lados} cambia centro={numero !== undefined && numero !== ''} />{#if numero !== undefined}<b>{numero}</b>{/if}</div>
   <dl class:angosto>
     {#each filas as f, i (i)}
       <div style:top={angosto ? undefined : `${y(i) - 35}px`} style:width={angosto ? undefined : `${fin - 300}px`}><dt>{f.titulo}</dt><dd class:rojo={f.tono === 'corte' || f.tono === 'rojo'}>{f.dice}</dd></div>

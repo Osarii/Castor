@@ -50,9 +50,6 @@
     {#if alerta}<CaminosHoy {figura} {texto} lados={lados.length} />{/if}
     <div class="figura" bind:this={figura} role="img" aria-label={cuenta?.lectura ?? `${portada.listos} de ${portada.proyectos.length} proyectos terminados`}>
       <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra presenta="hoy" ilusion={trabajando ? ilusionTrabajo() : undefined} />
-      {#if !foco && portada.listos}
-        <p class="numero" aria-hidden="true"><b>{portada.listos}</b><small>{portada.listos === 1 ? 'listo' : 'listos'}</small></p>
-      {/if}
     </div>
     <div class="texto" bind:this={texto} use:entrar>
       {#if foco && alerta}
@@ -86,6 +83,7 @@
       {:else}
         <h2 id="titulo-portada" tabindex="-1">Nada te necesita</h2>
         <p class="detalle">{portada.reposo}</p>
+        {#if portada.listos}<p class="dato">{portada.listos} de {portada.proyectos.length} {portada.proyectos.length === 1 ? 'proyecto terminado' : 'proyectos terminados'}</p>{/if}
         <div class="acciones">
           <button type="button" class="boton-portada lleno" title={esMac ? '⇧⌘N' : 'Ctrl+Mayús+N'}
             aria-keyshortcuts={esMac ? 'Meta+Shift+N' : 'Control+Shift+N'} onclick={alNuevo}>Nuevo proyecto</button>
@@ -111,9 +109,6 @@
   .alerta .proyecto { color:var(--hoy-rojo-texto); }
   @container (min-width: 640px) { .alerta .texto { padding-inline-end:clamp(48px, 8cqi, 100px); } }
   .figura { position:relative; justify-self:center; inline-size:min(100%, 440px, 50vh); }
-  .numero { position:absolute; inset:0; margin:0; display:grid; place-content:center; text-align:center; pointer-events:none; color:var(--titulo-portada); }
-  .numero b { font-size:clamp(44px, 10cqi, 118px); font-weight:700; line-height:.92; letter-spacing:-.04em; }
-  .numero small { margin-top:8px; color:var(--txt3); font-size:clamp(14px, 1.8cqi, 21px); font-weight:500; }
   .texto { position:relative; min-width:0; }
   .proyecto { margin:0 0 8px; font-size:18px; font-weight:600; }
   h2 { margin:0; color:var(--titulo-portada); font-size:clamp(30px, 5.3cqi, 62px); font-weight:700; line-height:1.04; letter-spacing:-.035em; text-wrap:balance; overflow-wrap:anywhere; outline:none; }

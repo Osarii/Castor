@@ -3,6 +3,7 @@
   import BotonPagina from '$lib/ui/pagina/BotonPagina.svelte';
   import CaminosHoy from '$lib/modulos/hoy/CaminosHoy.svelte';
   import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
+  import { ilusionTrabajo } from '$lib/modulos/hoy/ilusionesModelo';
   import { etiquetaAccionApp, estadoVisibleApp, tonoApp, type AccionPrincipalApp, type FilaApp } from './appsVistaModelo';
 
   let { app, accion, compacto, alEjecutar, alVerDetalle }: {
@@ -31,7 +32,8 @@
     tamano={compacto ? 'compacto' : 'grande'}>
     {#snippet figura()}
       <div class="figura-app" bind:this={figuraNodo} role="img" aria-label={app.fasesResumen}>
-        {#key app.id}<FiguraProyecto lados={app.lados} viva={!compacto && (app.claveEstado === 'trabajando' || alerta)} />{/key}
+        {#key app.id}<FiguraProyecto lados={app.lados} viva={!compacto && (app.claveEstado === 'trabajando' || alerta)}
+          entra={!compacto} presenta={app.id} ilusion={!compacto && app.claveEstado === 'trabajando' ? ilusionTrabajo() : undefined} />{/key}
       </div>
     {/snippet}
     {#snippet acciones()}

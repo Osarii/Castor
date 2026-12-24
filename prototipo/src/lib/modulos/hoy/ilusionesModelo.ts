@@ -1,4 +1,4 @@
-// Tres ilusiones con la figura de Quimera. Solo van en la figura grande y conservan el color de cada fase.
+// Las ilusiones de la figura de Quimera. Siempre conservan el color de cada fase.
 import { INTERIOR, viga } from '$lib/ui/orbe/figura';
 import { avanceEntre } from '$lib/ui/movimiento/caminoModelo';
 import type { TonoLado } from './portadaHoyModelo';
@@ -54,8 +54,8 @@ const celdas = Array.from({ length: 121 }, (_, i) => [Math.floor(i / 11) - 5, i 
   .filter(c => Math.hypot(c.x, c.y) < 1.25).sort((p, q) => p.y - q.y);
 
 /** Hueco de la figura: ahí se recortan los cubos. */
-export function hueco(lados: number): P[] {
-  const radio = INTERIOR * .955 / Math.cos(Math.PI / lados);
+export function hueco(lados: number, interior = INTERIOR): P[] {
+  const radio = interior * .955 / Math.cos(Math.PI / lados);
   return Array.from({ length: lados }, (_, i): P => {
     const a = ARRIBA + TAU / lados * (i + .5);
     return [Math.cos(a) * radio, Math.sin(a) * radio];
@@ -101,6 +101,19 @@ export function carasTunel(lados: readonly TonoLado[], ms: number): Cara[] {
     });
   }
   return caras;
+}
+
+/** Cuántas figuras caben adentro sin volverse una mancha. */
+export const nivelesEco = (lado: number) => lado < 60 ? 1 : lado < 110 ? 2 : 4;
+
+/** El túnel detenido: la figura se repite hacia adentro, cada una en el hueco de la anterior. `alfas` trae el parpadeo de cada fase. */
+export function carasEco(lados: readonly TonoLado[], niveles: number, medidas: readonly [arista: number, interior: number], alfas?: readonly number[]): Cara[] {
+  const n = lados.length, [arista, interior] = medidas;
+  const base = lados.map((_, i) => viga(n, ARRIBA, i, arista, interior));
+  return Array.from({ length: niveles }, (_, v) => v + 1).flatMap(k => {
+    const escala = (interior * .985) ** k;
+    return lados.map((tono, i): Cara => ({ puntos: girar(base[i], -k * TAU / n, escala), tono, sombra: k % 2 ? SOMBRA : 0, alfa: alfas?.[i] ?? 1, orla: Math.max(.5, escala) }));
+  });
 }
 
 /** Con un agente trabajando van los cubos; de noche, cuando el trabajo sigue solo, el túnel. */

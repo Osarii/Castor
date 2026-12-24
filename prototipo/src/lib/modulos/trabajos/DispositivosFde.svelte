@@ -41,7 +41,7 @@
       <Anillo {cx} {cy} radio={86} />
       {#if !angosto}{#each todos as d, i (d.clave)}<Camino puntos={[[222, y0(i)], [234 + Math.abs(y(i) - y0(i)) * .7, y(i)], [ancho - 14, y(i)]]} tono={d.enLinea ? 'luz' : 'quieto'} retraso={1 + i * .35} />{/each}{/if}
     </svg>
-    <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto lados={todos.length ? [...todos.map(d => d.enLinea ? 'lista' as const : 'pendiente' as const), ...seisLados('pendiente')].slice(0, Math.max(6, Math.min(12, todos.length))) : seisLados('pendiente')} cambia /><b>{todos.length || ''}</b></div>
+    <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto lados={todos.length ? [...todos.map(d => d.enLinea ? 'lista' as const : 'pendiente' as const), ...seisLados('pendiente')].slice(0, Math.max(6, Math.min(12, todos.length))) : seisLados('pendiente')} cambia centro={!!todos.length} entra presenta="ajustes:dispositivos" /><b>{todos.length || ''}</b></div>
     <div class="equipos" class:angosto role="group" aria-label="Dispositivos">
       {#each todos as d, i (d.clave)}
         <button type="button" aria-pressed={actual?.clave === d.clave} style:top={angosto ? undefined : `${y(i) - 32}px`} style:width={angosto ? undefined : `${ancho - 330}px`} onclick={() => elegido = d.clave}><strong>{d.nombre}</strong><span>{d.tipo} · {d.dice}</span></button>

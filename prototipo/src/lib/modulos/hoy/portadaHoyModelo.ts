@@ -35,10 +35,13 @@ const suave = (k: number) => k * k * (3 - 2 * k);
 const CICLO_LATIDO = 2400;
 export const DURACION_ARMADO = 900;
 
+/** Arista e interior de cada viga; la gruesa se distingue en tamaños de menú. */
+export const medidasViga = (gruesa: boolean): [number, number] => gruesa ? [.72, .5] : [ARISTA, INTERIOR];
+
 /** Vigas de la figura en coordenadas donde 1 es la apotema exterior. `ms` nulo la deja quieta y armada. */
 export function vigasProyecto(lados: readonly TonoLado[], ms: number | null, gruesa = false, todas = false) {
   const n = lados.length, arriba = -Math.PI / 2;
-  const [arista, interior] = gruesa ? [.72, .5] : [ARISTA, INTERIOR];
+  const [arista, interior] = medidasViga(gruesa);
   const latido = ms === null ? 0 : suave(.5 - .5 * Math.cos(ms / CICLO_LATIDO * Math.PI * 2));
   return lados.map((tono, i) => {
     const llegada = ms === null ? 1 : suave(Math.min(1, Math.max(0, (ms / DURACION_ARMADO - .5 * i / (n - 1)) / .5)));

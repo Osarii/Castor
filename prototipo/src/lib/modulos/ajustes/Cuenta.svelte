@@ -44,7 +44,7 @@
       {/if}
     </svg>
     <div class="figura" style:left="{cx}px" style:top="{cy}px" style:width={chico ? '194px' : '220px'}>
-      <FiguraProyecto lados={usuario ? seisLados('lista', falta ? { 2: 'atencion' } : {}) : seisLados('pendiente')} cambia />
+      <FiguraProyecto lados={usuario ? seisLados('lista', falta ? { 2: 'atencion' } : {}) : seisLados('pendiente')} cambia centro entra presenta="ajustes:cuenta" />
       <b>{usuario ? inicialesCuenta(usuario.nombre || usuario.github || '?').slice(0, 1) : '?'}</b>
     </div>
     <div class="dato" class:chico style:left="{cx + 186}px" style:top="12px"><strong>GitHub</strong><span>{usuario?.github ? `@${usuario.github} · así entrás` : 'Sin conectar en esta sesión'}</span></div>

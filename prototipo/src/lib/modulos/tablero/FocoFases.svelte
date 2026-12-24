@@ -51,16 +51,9 @@
   <CaminosHoy {figura} {texto} lados={lados.length} activo={alerta} />
   <div class="figura" bind:this={figura} role="img" aria-label={trabajando && enJuego !== undefined ? `Fase ${enJuego + 1} de ${total}` : `${fila.verificadas} de ${total} fases verificadas`}>
     <FiguraProyecto {lados} viva={trabajando || alerta} todas={alerta && !lados.includes('atencion')} entra={armar} {presenta} cambia ilusion={trabajando ? ilusionTrabajo() : undefined} />
-    {#if total && !alerta && !trabajando}
-      {#key estado}
-        <p class="numero" aria-hidden="true" use:entrar>
-          <b>{fila.verificadas}</b><small>{fila.verificadas === total ? fila.verificadas === 1 ? 'lista' : 'listas' : `de ${total}`}</small>
-        </p>
-      {/key}
-    {/if}
   </div>
   <div class="texto" bind:this={texto}>
-    {#key estado}<div use:entrar>{@render children()}</div>{/key}
+    {#key estado}<div use:entrar>{#if total && !alerta && !trabajando}<p class="cuenta">{fila.verificadas} de {total} {total === 1 ? 'fase lista' : 'fases listas'}</p>{/if}{@render children()}</div>{/key}
   </div>
 </section>
 
@@ -70,11 +63,9 @@
     min-height:clamp(260px, 47vh, 400px); padding:44px clamp(20px, 5cqi, 56px) 44px clamp(20px, 4.6cqi, 44px); color:var(--txt);
   }
   .figura { position:relative; justify-self:center; inline-size:min(100%, 340px, 38vh); }
-  .numero { position:absolute; inset:0; margin:0; display:grid; place-content:center; text-align:center; pointer-events:none; color:var(--hoy-titulo); font-family:var(--titulo); }
-  .numero b { font-size:clamp(50px, 11cqi, 104px); font-weight:700; line-height:.92; letter-spacing:-.02em; }
-  .numero small { margin-top:4px; color:var(--txt2); font-size:clamp(14px, 2.2cqi, 20px); font-weight:600; }
   .texto { position:relative; min-width:0; }
   @container detalle (min-width: 640px) { .texto { padding-inline-end:clamp(40px, 7cqi, 90px); } }
+  .cuenta { margin:0 0 8px; color:var(--txt2); font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
   .texto :global(.proyecto) { margin:0 0 6px; color:var(--hoy-rojo-texto); font-size:18px; font-weight:600; }
   .texto :global(h2) { margin:0; color:var(--hoy-titulo); font-size:clamp(34px, 6.6cqi, 66px); font-weight:700; line-height:1.04; letter-spacing:-.015em; text-wrap:balance; overflow-wrap:anywhere; outline:none; }
   .texto :global(.agente) { margin:10px 0 0; color:var(--hoy-verde); font-size:18px; font-weight:600; }

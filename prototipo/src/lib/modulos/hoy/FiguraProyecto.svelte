@@ -2,10 +2,10 @@
   import { untrack } from 'svelte';
   import { movimientoReducido } from '$lib/estado/accesibilidad.svelte';
   import { lienzoVisible } from '$lib/ui/movimiento/lienzoVisible';
-  import { carasAngulo, carasCubos, carasTunel, DURACION_ANGULO, hueco, presentar, type Cara, type Ilusion } from './ilusionesModelo';
-  import { cambioLado, DURACION_ARMADO, DURACION_CAMBIO, esperaCambio, separarViga, vigasProyecto, type TonoLado } from './portadaHoyModelo';
+  import { carasAngulo, carasCubos, carasEco, carasTunel, DURACION_ANGULO, hueco, nivelesEco, presentar, type Cara, type Ilusion } from './ilusionesModelo';
+  import { cambioLado, DURACION_ARMADO, DURACION_CAMBIO, esperaCambio, medidasViga, separarViga, vigasProyecto, type TonoLado } from './portadaHoyModelo';
 
-  let { lados, tamano, viva = false, todas = false, entra = false, gruesa = false, cambia = false, presenta, ilusion }: {
+  let { lados, tamano, viva = false, todas = false, entra = false, gruesa = false, cambia = false, centro = false, presenta, ilusion }: {
     lados: readonly TonoLado[];
     tamano?: number;
     /** La viga de la fase en curso late y la que falló parpadea. */
@@ -17,9 +17,11 @@
     gruesa?: boolean;
     /** Anima el lado de la fase que cambia de estado. */
     cambia?: boolean;
+    /** Lleva un número o una letra en el centro: adentro no se dibuja nada. */
+    centro?: boolean;
     /** Con `entra`, la primera vez que se abre esto la figura llega desde otro ángulo. */
     presenta?: string;
-    /** Lo que pasa dentro de la figura grande mientras un agente trabaja. Nada va encima del centro. */
+    /** Lo que pasa dentro de la figura grande mientras un agente trabaja. Las chicas que laten llevan el túnel. */
     ilusion?: Ilusion;
   } = $props();
 
@@ -30,7 +32,7 @@
   let canvas: HTMLCanvasElement;
   const firma = $derived(lados.join(','));
   // Solo un cambio real vuelve a preparar el dibujo; una lectura nueva con lo mismo no corta la animación.
-  const modo = $derived([viva, entra, gruesa, todas].map(Number).join(''));
+  const modo = $derived([viva, entra, gruesa, todas, centro].map(Number).join(''));
   // Fuera del efecto: un cambio de fase no vuelve a armar la figura.
   let inicio: number | undefined;
   let previos: TonoLado[] | undefined;
@@ -44,9 +46,12 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const tonos = firma.split(',') as TonoLado[];
-    const [late, arma, gruesas, completa] = [...modo].map(v => v === '1');
+    const [late, arma, gruesas, completa, libre] = [...modo].map(v => v === '1');
     let colores: Record<TonoLado, string>, fondo: string;
-    const dentro = ilusion;
+    const dentro = libre ? undefined : ilusion ?? (late && (tamano ?? 99) < 60 && tonos.includes('curso') ? 'tunel' : undefined);
+    const medidas = medidasViga(gruesas);
+    // Lo de adentro sale después de armarse la figura.
+    const cola = libre && !dentro ? 0 : 500;
     let pendiente = true, ultimo = -Infinity;
     // Si cambió la cantidad de fases es otra figura: no hay un lado que seguir.
     let origen = cambia && previos?.length === tonos.length && previos.some((t, i) => t !== tonos[i]) ? previos : undefined;
@@ -54,7 +59,7 @@
     let inicioCambio: number | undefined;
     previos = tonos;
 
-    function pintar(ms: number | null, cambio?: number) {
+    function pintar(ms: number | null, cambio?: number, adentro = 1) {
       const lado = canvas.clientWidth;
       if (!lado || !ctx) return;
       const escala = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
@@ -101,17 +106,22 @@
       if (angulo && llegando) return caras(carasAngulo(tonos, ms));
       // Dentro de la figura no empieza nada hasta que termina de llegar.
       const aparece = !dentro || llegando ? 0 : ms === null || !arma ? 1 : Math.min(1, (ms - duraEntrada) / 500);
-      if (dentro === 'tunel' && aparece) {
-        return caras(carasTunel(tonos, tiempo));
-      } else if (dentro === 'cubos' && aparece) {
+      if (dentro === 'tunel' && arma && aparece) return caras(carasTunel(tonos, tiempo));
+      const vigas = vigasProyecto(tonos, angulo && ms !== null ? ms + DURACION_ARMADO : ms, gruesas, completa);
+      const pasos = tonos.map((tono, i) => origen && cambio !== undefined ? cambioLado(origen[i], tono, cambio) : undefined);
+      if (dentro && aparece) {
         ctx.save();
-        via(hueco(tonos.length));
+        via(hueco(tonos.length, medidas[1]));
         ctx.clip();
-        caras(carasCubos(tiempo), aparece);
+        // Sin lugar alrededor, el túnel corre solo por el hueco y el marco sigue mostrando las fases.
+        caras(dentro === 'cubos' ? carasCubos(tiempo) : carasTunel(tonos, tiempo), aparece);
         ctx.restore();
+      } else if (!dentro && !libre && !llegando) {
+        const eco = tonos.map((tono, i) => pasos[i] && pasos[i].mezcla < .5 ? origen![i] : tono);
+        caras(carasEco(eco, nivelesEco(util), medidas, vigas.map(v => v.alfa)), adentro);
       }
-      for (const [i, { puntos: base, tono, alfa }] of vigasProyecto(tonos, angulo && ms !== null ? ms + DURACION_ARMADO : ms, gruesas, completa).entries()) {
-        const paso = origen && cambio !== undefined ? cambioLado(origen[i], tono, cambio) : undefined;
+      for (const [i, { puntos: base, tono, alfa }] of vigas.entries()) {
+        const paso = pasos[i];
         const puntos = paso?.fuera ? separarViga(base, tonos.length, i, paso.fuera) : base;
         via(puntos);
         // El contorno se recorta: deja ver el fondo en cualquier tema.
@@ -145,7 +155,7 @@
         marca = undefined;
         return false;
       }
-      const armando = arma && (inicio === undefined || ahora - inicio < duraEntrada + (dentro ? 500 : 0));
+      const armando = arma && (inicio === undefined || ahora - inicio < duraEntrada + cola);
       if (!pendiente && !armando && !origen && !dentro && ahora - ultimo < INTERVALO) return true;
       ultimo = ahora;
       pendiente = false;
@@ -158,8 +168,9 @@
         inicioCambio ??= ahora;
         if (ahora - inicioCambio >= finCambio) origen = undefined;
       }
-      pintar(armada && !late ? null : ms, origen && ahora - inicioCambio!);
-      return late || !armada || !!origen || !!dentro;
+      const adentro = arma ? Math.min(1, Math.max(0, (ms - duraEntrada) / 500)) : 1;
+      pintar(armada && !late ? null : ms, origen && ahora - inicioCambio!, adentro);
+      return late || !armada || adentro < 1 || !!origen || !!dentro;
     });
     function repintar() {
       const estilo = getComputedStyle(canvas);

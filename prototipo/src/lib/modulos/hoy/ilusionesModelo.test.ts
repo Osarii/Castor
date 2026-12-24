@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { viga } from '$lib/ui/orbe/figura';
-import { carasAngulo, carasCubos, carasTunel, DURACION_ANGULO, hueco, ilusionTrabajo, presentar } from './ilusionesModelo';
+import { carasAngulo, carasCubos, carasEco, carasTunel, DURACION_ANGULO, hueco, ilusionTrabajo, nivelesEco, presentar } from './ilusionesModelo';
 import type { TonoLado } from './portadaHoyModelo';
 
 const lados: TonoLado[] = ['lista', 'lista', 'curso', 'pendiente', 'pendiente', 'atencion'];
@@ -41,4 +41,18 @@ test('el túnel sigue sin salto al pasar de un ciclo a otro y no se sale del lie
 test('de noche va el túnel y la presentación sale una sola vez', () => {
   expect([20, 21, 23, 0, 5, 6].map(ilusionTrabajo)).toEqual(['cubos', 'tunel', 'tunel', 'tunel', 'tunel', 'cubos']);
   expect([presentar('p'), presentar('p'), presentar('q'), presentar(undefined)]).toEqual([true, false, true, false]);
+});
+
+test('la figura quieta se repite hacia adentro sin salirse del hueco y conserva sus colores', () => {
+  const n = lados.length;
+  for (const medidas of [[148 / 186, 118 / 186], [.72, .5]] as const) {
+    const caras = carasEco(lados, 3, medidas);
+    expect(caras).toHaveLength(3 * n);
+    expect(finitas(caras)).toBe(true);
+    for (let k = 0; k < 3; k++) expect(caras.slice(k * n, (k + 1) * n).map(c => c.tono)).toEqual(lados);
+    const limite = medidas[1] / Math.cos(Math.PI / n);
+    expect(Math.max(...caras.flatMap(c => c.puntos.map(([x, y]) => Math.hypot(x, y))))).toBeLessThanOrEqual(limite);
+  }
+  expect(carasEco(lados, 1, [.72, .5], [1, 1, 1, 1, 1, .4])[5].alfa).toBe(.4);
+  expect([20, 42, 98, 300].map(nivelesEco)).toEqual([1, 1, 2, 4]);
 });

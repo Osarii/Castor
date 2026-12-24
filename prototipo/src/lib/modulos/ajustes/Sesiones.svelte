@@ -147,7 +147,7 @@
         {/each}
       {/if}
     </svg>
-    <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto {lados} cambia />
+    <div class="figura" style:left="{cx}px" style:top="{cy}px"><FiguraProyecto {lados} cambia centro entra presenta="ajustes:sesiones" />
       <b>{puntos.length ? activas : ''}</b></div>
     <div class="cuentas" class:lista={angosto} role="group" aria-label="Cuentas">
       {#each puntos as p, i (p.clave)}
