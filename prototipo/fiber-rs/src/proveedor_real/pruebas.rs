@@ -1,3 +1,4 @@
+mod bun;
 use super::*;
 
 impl ProveedorMisionReal {
@@ -116,7 +117,8 @@ impl ProveedorMisionReal {
             comando.clone()
         };
         let (cwd_paquete, argv_paquete) = crate::trusted_runner::resolver_raiz_paquete(&argv_base, ruta_candidato, archivos)?;
-        let argv = crate::trusted_runner::preparar_argv_pruebas(&argv_paquete, &cwd_paquete)?;
+        let paralelo = bun::preparar(&argv_paquete, &cwd_paquete);
+        let argv = if paralelo.is_some() { vec!["bun".into(), "test".into()] } else { crate::trusted_runner::preparar_argv_pruebas(&argv_paquete, &cwd_paquete)? };
         let (programa, args) = argv.split_first().ok_or("TESTS_COMMAND_EMPTY")?;
         let mut sol = SolicitudAislada {
             limpiar_descendientes: true,
@@ -145,10 +147,18 @@ impl ProveedorMisionReal {
         };
         if self.exigir_canario { self.sonda_canario(ruta_candidato, &tmp, &sol)?; }
         sol.env.extend(self.turno.secretos.iter().filter(|s| s.destino == "pruebas").map(|s| (s.nombre.clone(), s.valor.as_str().to_string())));
-        let resultado = self.aislamiento.ejecutar_cancelable(&sol, &self.cancelado);
-        if huella_candidato(ruta_candidato, &rutas)? != antes {
-            return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
-        }
+        let ejecutar = |sol: &SolicitudAislada| {
+            self.verificar_no_cancelado()?;
+            let resultado = self.aislamiento.ejecutar_cancelable(sol, &self.cancelado);
+            if huella_candidato(ruta_candidato, &rutas)? != antes {
+                return Err("CANDIDATE_CHANGED_DURING_TESTS".into());
+            }
+            if let Some(snapshot) = &snapshot_instalado {
+                snapshot.exigir_tras_pruebas(ruta_candidato, &self.alcance_actual(), &rutas)?;
+            }
+            resultado
+        };
+        let resultado = bun::correr(&mut sol, paralelo, ejecutar);
         if let Some(snapshot) = snapshot_instalado {
             // Fiber creó este TMPDIR después del snapshot; no es contenido del agente.
             match fs::remove_dir_all(&tmp) {
@@ -158,22 +168,25 @@ impl ProveedorMisionReal {
             }
             snapshot.exigir_tras_pruebas(ruta_candidato, &self.alcance_actual(), &rutas)?;
         }
-        let salida = resultado?;
-        let ok = salida.exit_code == 0;
-        let texto_pruebas = if salida.stdout.is_empty() {
-            salida.stderr
-        } else if !salida.stderr.is_empty() {
-            format!("{}\n{}", salida.stdout, salida.stderr)
-        } else {
-            salida.stdout
-        };
-        let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
-        Ok(ResultadoPruebasAisladas {
-            ok,
-            passed,
-            failed,
-            output: texto_pruebas,
-        })
+        resultado.map(|(salida, aviso)| resultado_pruebas(salida, aviso))
+    }
+}
+
+fn resultado_pruebas(salida: crate::isolation::SalidaAislada, aviso: &str) -> ResultadoPruebasAisladas {
+    let ok = salida.exit_code == 0;
+    let texto_pruebas = if salida.stdout.is_empty() {
+        salida.stderr
+    } else if !salida.stderr.is_empty() {
+        format!("{}\n{}", salida.stdout, salida.stderr)
+    } else {
+        salida.stdout
+    };
+    let (passed, failed) = parsear_conteo_pruebas(&texto_pruebas).unwrap_or((0, 0));
+    ResultadoPruebasAisladas {
+        ok,
+        passed,
+        failed,
+        output: format!("{aviso}{texto_pruebas}"),
     }
 }
 

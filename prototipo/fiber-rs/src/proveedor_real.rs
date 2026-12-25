@@ -171,6 +171,10 @@ pub const MAX_SALIDA_PRUEBAS_AUDITOR_CHARS: usize = 4_000;
 /// Parsea conteos `(passed, failed)` desde salida de `cargo test` (`test result: ... N passed; M failed;`)
 /// o formato genérico `passed=N failed=M`. Devuelve `None` si no se puede parsear (nunca inventa conteos).
 pub fn parsear_conteo_pruebas(salida: &str) -> Option<(u32, u32)> {
+    let cuenta = |fin: &str| salida.lines().rev().find_map(|l| l.trim().strip_suffix(fin)?.trim().parse::<u32>().ok());
+    if let (Some(p), Some(f)) = (cuenta(" pass"), cuenta(" fail")) {
+        return Some((p, f));
+    }
     let (mut pass_node, mut fail_node) = (None, None);
     for linea in salida.lines().rev() {
         let trim = linea.trim();
