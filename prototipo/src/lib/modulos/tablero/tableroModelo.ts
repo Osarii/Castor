@@ -3,7 +3,7 @@ import type { EstadoTarea, ObjetivoPersistente } from '$lib/servicios/objetivos'
 import type { EstadoFaseHoy, ObjetivoResumido } from '$lib/servicios/planVivo';
 
 type ProyectoTablero = Pick<Proyecto, 'id' | 'nombre'>;
-export type TareaTablero = { id: string; titulo: string; proyecto: ProyectoTablero; objetivo: Pick<ObjetivoPersistente, 'tareas'> & Partial<Pick<ObjetivoPersistente, 'estado' | 'pausado' | 'cancelado'>> };
+export type TareaTablero = { id: string; titulo: string; proyecto: ProyectoTablero; objetivo: Pick<ObjetivoPersistente, 'tareas'> & Partial<Pick<ObjetivoPersistente, 'estado' | 'pausado' | 'cancelado' | 'creado_en'>> };
 export type FiltroTablero = 'todas' | 'necesitan' | 'en_curso' | 'verificadas' | 'fallidas';
 
 type Resumidos = ReadonlyMap<string, Pick<ObjetivoResumido, 'fases'>>;
@@ -43,17 +43,19 @@ export function armarTablero(proyectos: readonly ProyectoTablero[], tareas: read
     const grupo = porProyecto.get(tarea.proyecto.id) ?? [];
     grupo.push(tarea);
     porProyecto.set(tarea.proyecto.id, grupo);
-    cantidad = Math.max(cantidad, tarea.objetivo.tareas.length);
   }
-  const columnas = Array.from({ length: cantidad }, (_, i) => i + 1);
   const grupos = proyectos.map(proyecto => ({
     proyecto,
-    filas: (porProyecto.get(proyecto.id) ?? []).map(tarea => ({
+    filas: rondas(porProyecto.get(proyecto.id) ?? []).map(tarea => ({
       tarea,
       ...avance(tarea, resumidos?.get(tarea.id)),
       celdas: tarea.objetivo.tareas,
-    })).sort((a, b) => urgencia(b) - urgencia(a)),
+    })).sort((a, b) => prioridad(b) - prioridad(a)),
   }));
+  for (const grupo of grupos) {
+    for (const fila of grupo.filas) cantidad = Math.max(cantidad, fila.total);
+  }
+  const columnas = Array.from({ length: cantidad }, (_, i) => i + 1);
   return { columnas, grupos };
 }
 
@@ -65,18 +67,60 @@ export function filtrarTablero(tablero: ReturnType<typeof armarTablero>, filtro:
   for (const grupo of tablero.grupos) {
     const coincideProyecto = normalizar(grupo.proyecto.nombre).includes(texto);
     if (!grupo.filas.length && coincideProyecto && filtro === 'todas') sinTareas.push(grupo.proyecto);
-    const candidatas = grupo.filas.filter(f => coincideProyecto || normalizar(f.tarea.titulo).includes(texto));
-    for (const fila of candidatas) {
+    const candidatas = grupo.filas.filter(f => coincideProyecto || normalizar(f.tarea.titulo).includes(texto)
+      || normalizar(tituloRonda(f.tarea)).includes(texto));
+    if (candidatas.length) {
       resumen.todas++;
-      for (const clave of ['necesitan', 'en_curso', 'verificadas', 'fallidas'] as const) resumen[clave] += Number(fila.filtros[clave]);
+      for (const clave of ['necesitan', 'en_curso', 'verificadas', 'fallidas'] as const)
+        resumen[clave] += Number(candidatas.some(f => f.filtros[clave]));
     }
     const filas = candidatas.filter(f => filtro === 'todas' || f.filtros[filtro]);
-    if (filas.length) grupos.push({ ...grupo, filas, cantidad: grupo.filas.length, verificadas: grupo.filas.reduce((s, f) => s + f.verificadas, 0), total: grupo.filas.reduce((s, f) => s + f.total, 0) });
+    if (filas.length) grupos.push({
+      ...grupo, principal: grupo.filas[0], filas, cantidad: grupo.filas.length,
+      verificadas: grupo.filas.reduce((s, f) => s + f.verificadas, 0),
+      total: grupo.filas.reduce((s, f) => s + f.total, 0),
+    });
   }
-  grupos.sort((a, b) => urgencia(b.filas[0]) - urgencia(a.filas[0]));
+  grupos.sort((a, b) => urgencia(b.principal) - urgencia(a.principal));
   return { grupos, sinTareas, resumen };
 }
 
 function normalizar(texto: string) {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+}
+
+export function tituloRonda(t: Pick<TareaTablero, 'titulo' | 'proyecto'>) {
+  const nombre = t.proyecto.nombre.trim();
+  const titulo = t.titulo.trim();
+  const prefijo = titulo.slice(0, nombre.length);
+  const sufijo = titulo.slice(nombre.length);
+  const coincide = prefijo.localeCompare(nombre, 'es', { sensitivity: 'accent' }) === 0;
+  const resto = coincide && (!sufijo || /^[,.:–— -]/.test(sufijo))
+    ? sufijo.replace(/^[,.:–— -]+/, '') : titulo;
+  return resto ? resto.charAt(0).toUpperCase() + resto.slice(1) : 'Primera ronda';
+}
+
+export function rondas<T extends TareaTablero>(tareas: readonly T[], abierta?: string | null) {
+  const mostrarTodas = tareas.every(t => t.objetivo.cancelado);
+  const visibles = tareas.filter(t => mostrarTodas || !t.objetivo.cancelado || t.id === abierta);
+  // El orden de llegada es el único dato común si faltan fechas.
+  if (visibles.every(t => Number.isFinite(Date.parse(t.objetivo.creado_en ?? '')))) {
+    visibles.sort((a, b) => Date.parse(b.objetivo.creado_en!) - Date.parse(a.objetivo.creado_en!));
+  }
+  return visibles;
+}
+
+function prioridad(fila: ReturnType<typeof avance> & { tarea: TareaTablero }) {
+  const o = fila.tarea.objetivo;
+  if (o.cancelado || o.estado === 'verificado') return 0;
+  if (fila.filtros.necesitan) return 4;
+  if (o.pausado || o.estado === 'pausado') return 1;
+  if (fila.filtros.en_curso) return 3;
+  const enEspera = fila.fases.includes('pendiente') || (!fila.total && o.estado === 'en_curso');
+  return enEspera ? 2 : 0;
+}
+
+export function manda<T extends TareaTablero>(tareas: readonly T[]) {
+  return rondas(tareas).map(tarea => ({ tarea, ...avance(tarea) }))
+    .sort((a, b) => prioridad(b) - prioridad(a))[0]?.tarea;
 }

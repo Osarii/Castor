@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { tituloRonda } from '../tablero/tableroModelo';
   import { onMount } from 'svelte';
   import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
   import { ladosDeTareas } from '$lib/modulos/hoy/portadaHoyModelo';
@@ -59,9 +60,9 @@
   <h2 title={ayuda}><span data-texto-titulo>{nombre}</span></h2>
   {#if tareas.length > 1}
     <span class="elige">
-      <select bind:this={selector} aria-label="Elegir tarea" value={elegida ?? ''} onchange={e => elegir(e.currentTarget.value)}>
+      <select bind:this={selector} aria-label="Elegir ronda" value={elegida ?? ''} onchange={e => elegir(e.currentTarget.value)}>
         {#if conTodas || !elegida}<option value="">Todo el proyecto</option>{/if}
-        {#each tareas as opcion (opcion.id)}<option value={opcion.id}>{opcion.titulo}</option>{/each}
+        {#each tareas as opcion (opcion.id)}<option value={opcion.id}>{tituloRonda(opcion)}</option>{/each}
       </select>
       <Icono nombre="abajo" tamano={14} />
     </span>

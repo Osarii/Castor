@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { contarTareasPendientes, estadoProyecto, ordenarProyectos, segmentosProyecto } from './listaPaginaModelo';
+  import { rondas } from '../tablero/tableroModelo';
+  import { contarTareasPendientes, estadoProyecto, ordenarProyectos, fasesDeLaTira } from './listaPaginaModelo';
   import PaginaHerramienta from '$lib/ui/pagina/PaginaHerramienta.svelte';
   import Tarjeta from '$lib/ui/pagina/Tarjeta.svelte';
   import TarjetaMetrica from '$lib/ui/pagina/TarjetaMetrica.svelte';
@@ -46,7 +47,7 @@
     : todas.filter((t) => t.estado === 'necesita' || t.estado === 'error'));
   const pendientes = $derived(contarTareasPendientes(todas));
   const fichas = $derived(proyectos.lista.map(p => {
-    const tareas = grupos.get(p.id) ?? [];
+    const tareas = rondas(grupos.get(p.id) ?? []);
     const cierre = ultimoIntegrado(tareas);
     return { p, tareas, cierre, estado: estadoProyecto(tareas, !!cierre) };
   }));
@@ -186,7 +187,8 @@
         <ul class="proyectos" aria-label="Todos los proyectos" use:navegarFilas>
           {#each proyectosFiltrados as { p, tareas, cierre, estado } (p.id)}
             {@const importado = chats.contextos[p.id]?.importacion}
-            {@const detalle = [importado && (importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'), gitProyecto[p.id]?.rama ?? importado?.rama, `${numeroCR.format(tareas.length)} ${tareas.length === 1 ? 'tarea' : 'tareas'}`].filter(Boolean).join(' · ')}
+            {@const cantidad = tareas.reduce((n, t) => n + t.objetivo.tareas.length, 0)}
+            {@const detalle = [importado && (importado.origen.tipo === 'github' ? 'GitHub' : 'Carpeta'), gitProyecto[p.id]?.rama ?? importado?.rama, `${numeroCR.format(cantidad)} ${cantidad === 1 ? 'fase' : 'fases'} · ${tareas.length} ${tareas.length === 1 ? 'ronda' : 'rondas'}`].filter(Boolean).join(' · ')}
             <li class="proyecto tarjeta-accion" data-urgencia={estado.orden} data-entrada-tarjeta use:superficieTarjeta use:activarDesdeTexto>
               <div class="cabecera-proyecto">
                 <button class="nombre abrir-tarjeta" data-fila data-proyecto-lista={p.id} onclick={e => {
@@ -202,7 +204,7 @@
                   aria-expanded={menu?.tipo === 'proyecto' && menu.proyecto === p.id} onclick={e => menuProyecto(e, p)}><Icono nombre="ordenar" /></button>
               </div>
               <small class="detalle-proyecto seleccionable">{detalle}</small>
-              <TiraFasesProyecto proyecto={p.id} fases={segmentosProyecto(tareas)} />
+              <TiraFasesProyecto proyecto={p.id} multiple={tareas.length > 1} fases={fasesDeLaTira(tareas)} />
               {#if cierre}
                 <div class="acciones-proyecto">
                   <button class="control-vista" onclick={() => irRecorrido(p.id)}>Ver recorrido</button>

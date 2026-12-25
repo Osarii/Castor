@@ -42,7 +42,7 @@
   import { abrirEvidenciaPortada } from './navegacionPortada';
   import CabeceraProyecto from './CabeceraProyecto.svelte';
   import { ayudaCambios, ayudaProyecto, pedirChat, tomarChatPedido } from './cabeceraProyectoModelo';
-  import { resolverTareaFases } from '$lib/estado/fasesProyectoModelo';
+  import { manda, rondas } from '../tablero/tableroModelo';
   import './proyecto.css';
   import { gitProyecto } from '$lib/estado/gitProyecto.svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -69,9 +69,9 @@
   const contextoReal = $derived.by(() => { if (!proyecto) return null; const c = chats.contextos[proyecto.id]; return { repo: proyecto.repo || c?.repo || "", base_commit: proyecto.base_commit || c?.base_commit || "", archivos: c?.archivos_codigo ?? [], pruebas: c?.archivos_pruebas ?? [], test_command: c?.test_command || "" }; });
   const git = $derived(gitProyecto[idProyecto]);
   const repoGit = $derived(contextoReal?.repo);
-  const tareasProyecto = $derived(tareasVisibles().filter(t => t.proyecto.id === idProyecto));
-  // La tarea elegida; si se ve el proyecto entero, la que trabaja, la que te necesita o la más reciente.
-  const idPrincipal = $derived(idTarea ?? resolverTareaFases(tareasProyecto, idProyecto));
+  const tareasProyecto = $derived(rondas(tareasVisibles().filter(t => t.proyecto.id === idProyecto), idTarea));
+  // La elección explícita tiene prioridad al abrir una fase concreta.
+  const idPrincipal = $derived(idTarea ?? manda(tareasProyecto)?.id);
   const principal = $derived(tareasProyecto.find(t => t.id === idPrincipal));
   $effect(() => {
     const repo = repoGit;
@@ -100,6 +100,8 @@
     if (id === 'portada') {
       cambiar(idTarea ? 'chat' : 'lienzo');
       portadaTarea = !!idTarea;
+    } else if (id === 'fases' && !idTarea && idPrincipal) {
+      irTarea(idProyecto, idPrincipal, 'fases');
     } else if (id === 'chat' && !idTarea && idPrincipal) {
       pedirChat(idPrincipal);
       irTarea(idProyecto, idPrincipal, 'chat');
@@ -108,6 +110,10 @@
   /** Cambia de tarea sin salir de la pestaña. */
   function elegirTarea(id: string) {
     const pestana = nav.pestana === 'codigo' && nav.modoCodigo === 'cambios' ? 'diff' : nav.pestana;
+    if (!id && nav.pestana === 'fases') {
+      const activa = manda(tareasProyecto);
+      if (activa) return irTarea(idProyecto, activa.id, 'fases');
+    }
     if (!id) return irProyecto(idProyecto, ['codigo', 'diseno'].includes(nav.pestana) ? pestana : 'lienzo');
     if (nav.pestana === 'chat' && !enPortada) pedirChat(id);
     irTarea(idProyecto, id, enPortada ? 'chat' : pestana);
@@ -154,7 +160,7 @@
 {#if proyecto}
   <section class="proyecto-pagina vista-escritorio estilo-proyecto">
     <CabeceraProyecto id={proyecto.id} nombre={proyecto.nombre} ayuda={ayudaProyecto(git, proyecto.base_commit)} volver={etiquetaVolver} alVolver={volver}
-      tareas={tareasProyecto} elegida={idTarea} {principal} conTodas={enPortada || !['chat', 'fases'].includes(nav.pestana)} conSenal={!enPortada} alElegir={elegirTarea}
+      tareas={tareasProyecto} elegida={idTarea} {principal} conTodas={enPortada || nav.pestana !== 'chat'} conSenal={!enPortada} alElegir={elegirTarea}
       terminal={!!contextoReal?.repo} alTerminal={terminal} informe={verInforme} alInforme={importacion && !tarea ? alternarInforme : undefined}
       alHerramienta={tarea ? abrirHerramienta : undefined} alNueva={verInforme ? undefined : () => nuevaTarea()} />
     <PestanasSeccion etiqueta={tarea ? 'Vistas de la tarea' : 'Vistas del proyecto'} activa={enPortada ? 'portada' : nav.pestana} {seleccionar}

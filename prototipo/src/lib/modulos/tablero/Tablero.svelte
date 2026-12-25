@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { chats, proyectos, tareasUI, tareasVisibles, abrirPestanaTarea, recordarPestana } from '$lib/estado';
   import { irSeccion, navegacionPrincipal } from '$lib/estado/navegacion.svelte';
   import FiguraProyecto from '$lib/modulos/hoy/FiguraProyecto.svelte';
@@ -18,9 +18,6 @@
   let { filtro: filtroInicial = 'todas', reintentar, crear }: { filtro?: FiltroTablero; reintentar?: () => void; crear?: (evento: MouseEvent) => void } = $props();
   let filtro = $derived(filtroInicial);
   let busqueda = $state('');
-  let plegados = $state<string[]>([]);
-  let avisoGuardado = $state('');
-  const clave = 'quimera-tablero-plegados-v1';
   const cargando = $derived(proyectos.cargando || tareasUI.cargando);
 
   // El mismo resumen de Hoy: qué pasó, quién trabaja y qué acciones admite el motor.
@@ -30,34 +27,22 @@
   const tablero = $derived(armarTablero(proyectos.lista, tareasVisibles(), resumidos));
   const vista = $derived(filtrarTablero(tablero, filtro, busqueda));
 
-  /** Id de la tarea elegida, o del proyecto si no tiene tareas. */
   let elegida = $state<string>();
   const abierta = $derived.by(() => {
-    for (const { proyecto, filas } of tablero.grupos) {
-      const fila = filas.find(f => f.tarea.id === elegida);
-      if (fila) return { proyecto, fila };
-      if (proyecto.id === elegida && !filas.length) return { proyecto };
-    }
+    const grupo = tablero.grupos.find(g => g.proyecto.id === elegida);
+    if (!grupo) return;
+    const resultado = vista.grupos.find(g => g.proyecto.id === elegida);
+    return { ...grupo, fila: busqueda.trim() && resultado ? resultado.filas[0] : grupo.filas[0] };
   });
-  // Se queda en el proyecto que se está viendo aunque cambie de estado y de lugar en la lista.
   $effect(() => {
-    if (abierta || !tareasUI.cargado) return;
-    elegida = vista.grupos[0]?.filas[0].tarea.id ?? vista.sinTareas[0]?.id;
+    if (!tareasUI.cargado) return;
+    if (abierta && !busqueda.trim() && filtro === 'todas') return;
+    if (vista.grupos.some(g => g.proyecto.id === elegida) || vista.sinTareas.some(p => p.id === elegida)) return;
+    elegida = vista.grupos[0]?.proyecto.id ?? vista.sinTareas[0]?.id;
   });
   let primera = $state(true);
   $effect(() => { if (elegida) untrack(() => { queueMicrotask(() => { primera = false; }); }); });
 
-  onMount(() => {
-    try {
-      const guardado: unknown = JSON.parse(localStorage.getItem(clave) ?? '[]');
-      if (Array.isArray(guardado)) plegados = guardado.filter((id): id is string => typeof id === 'string');
-    } catch { /* Una preferencia inválida no impide abrir el tablero. */ }
-  });
-  function plegar(id: string) {
-    plegados = plegados.includes(id) ? plegados.filter(p => p !== id) : [...plegados, id];
-    try { localStorage.setItem(clave, JSON.stringify(plegados)); avisoGuardado = ''; }
-    catch { avisoGuardado = 'No se pudo guardar el plegado. Se conserva durante esta sesión.'; }
-  }
   function abrir(proyecto: string, tarea: string, fase: string | null = null) {
     abrirPestanaTarea(tarea);
     recordarPestana(tarea, 'fases');
@@ -80,7 +65,6 @@
 <div class="fases-escritorio" aria-busy={cargando}>
   {#if proyectos.error || tareasUI.error}<p class="aviso-fases" role="alert">No se pudo actualizar el tablero.{proyectos.lista.length ? ' Se muestran los últimos datos disponibles.' : ''}</p>{/if}
   {#if cargando}<p class={proyectos.lista.length ? 'sr-only' : 'aviso-fases'} role="status">Actualizando proyectos y tareas…</p>{/if}
-  {#if avisoGuardado}<p class="aviso-fases" role="status">{avisoGuardado}</p>{/if}
   {#if !proyectos.lista.length}
     {#if !cargando}
       <section class="sin-proyectos" role="status">
@@ -96,15 +80,15 @@
   {:else}
     <div class="columnas-fases">
       <aside class="lista-fases" aria-label="Proyectos">
-        <label class="busqueda-fases"><Icono nombre="buscar" tamano={16} /><span class="sr-only">Buscar por proyecto o tarea</span><input type="search" placeholder="Buscar proyecto o tarea" bind:value={busqueda} /></label>
-        <div class="filtros-fases" role="group" aria-label="Filtrar tareas por estado">
+        <label class="busqueda-fases"><Icono nombre="buscar" tamano={16} /><span class="sr-only">Buscar por proyecto o ronda</span><input type="search" placeholder="Buscar proyecto o ronda" bind:value={busqueda} /></label>
+        <div class="filtros-fases" role="group" aria-label="Filtrar proyectos por estado">
           {#each filtrosConTareas(vista.resumen, filtro) as opcion (opcion.id)}
             <button type="button" aria-pressed={filtro === opcion.id} onclick={() => filtro = opcion.id}>{opcion.texto} {tareasUI.cargado ? vista.resumen[opcion.id] : ''}</button>
           {/each}
         </div>
         <div class="filas-fases" use:navegarFilas>
           {#if vista.grupos.length || vista.sinTareas.length}
-            <ListaFases {vista} {resumidos} {elegida} {plegados} cargadas={tareasUI.cargado} alElegir={id => elegida = id} alPlegar={plegar} alAbrirProyecto={abrirProyecto} alMenu={menu} />
+            <ListaFases {vista} {resumidos} {elegida} cargadas={tareasUI.cargado} alElegir={id => elegida = id} alAbrirProyecto={abrirProyecto} alMenu={menu} />
           {:else}
             <p class="sin-resultados" role="status">Sin tareas que coincidan. <button type="button" onclick={limpiar}>Limpiar filtros</button></p>
           {/if}
@@ -114,9 +98,9 @@
         <div class="detalle-fases">
           {#if abierta?.fila}
             {@const { fila, proyecto } = abierta}
-            <DetalleFases {fila} nombre={proyecto.nombre} resumen={resumidos.get(fila.tarea.id)} entra={primera}
+            <DetalleFases {fila} filas={abierta.filas} nombre={proyecto.nombre} resumen={resumidos.get(fila.tarea.id)} entra={primera}
               alAbrirProyecto={() => abrirProyecto(proyecto.id)} alAbrirTarea={() => abrir(proyecto.id, fila.tarea.id)}
-              alAbrirFase={fase => abrir(proyecto.id, fila.tarea.id, fase)} />
+              alAbrirFase={(id, fase) => abrir(proyecto.id, id, fase)} />
           {:else if abierta}
             <section class="sin-proyectos">
               <FiguraProyecto lados={ladosTarea([])} tamano={220} />

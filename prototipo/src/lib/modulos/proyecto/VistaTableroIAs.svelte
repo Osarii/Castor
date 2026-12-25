@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tituloRonda } from '../tablero/tableroModelo';
   import { getContext } from 'svelte';
   import { leerDatosTablero, observarTablero, type TareaVisible } from '$lib/estado/tareas.svelte';
   import EstadoVacio from '$lib/ui/EstadoVacio.svelte';
@@ -20,7 +21,9 @@
   const columnas = Object.keys(columnasTablero) as ColumnaTablero[];
   const claveFase = (objetivo: string, fase: string) => JSON.stringify([objetivo, fase]);
   const lecturas = $derived(new Map(leerDatosTablero().map(lectura => [claveFase(lectura.objetivo_id, lectura.fase_id), lectura])));
-  const fases = $derived(tareas.flatMap(({ id, titulo, objetivo }) => {
+  const fases = $derived(tareas.flatMap(tarea => {
+    const { id, objetivo } = tarea;
+    const titulo = tituloRonda(tarea);
     const requiereOperador = !objetivo.cancelado && !objetivo.vencido && !ejecucionAutomatica(objetivo);
     const verificadas = new Set(objetivo.tareas.filter(fase => fase.estado === 'verificada').map(fase => fase.id));
     return objetivo.tareas.flatMap(fase => {

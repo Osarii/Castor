@@ -5,14 +5,14 @@
   import { etiquetaEstadoTarea } from '../persistente/modelo';
   import type { segmentosProyecto } from './listaPaginaModelo';
 
-  let { proyecto, fases }: { proyecto: string; fases: ReturnType<typeof segmentosProyecto> } = $props();
+  let { proyecto, fases, multiple = false }: { proyecto: string; multiple?: boolean; fases: ReturnType<typeof segmentosProyecto> } = $props();
   const valores = new Map<string, number>();
 
   const actual = $derived.by(() => {
     if (!fases.length) return undefined;
     return (
-      fases.find(f => f.estado === 'en_curso') ??
       fases.find(f => f.tono === 'atencion') ??
+      fases.find(f => f.estado === 'en_curso') ??
       fases.find(f => f.tono === 'pendiente') ??
       fases.at(-1)
     );
@@ -40,7 +40,7 @@
     onclick={() => abrirTareaTablero(proyecto, actual.tarea, actual.fase)}
   >
     <div class="meta">
-      <span>Fase {actual.numero} de {fases.length} · {etiquetaEstadoTarea(actual.estado)}</span>
+      <span>Fase {actual.numero} de {fases.length} · {multiple ? actual.titulo : etiquetaEstadoTarea(actual.estado)}</span>
       <span class="pct">{porcentaje} %</span>
     </div>
     <span class="pista" aria-hidden="true">

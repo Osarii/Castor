@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { armarTablero, filtrarTablero, type TareaTablero } from './tableroModelo';
+import { armarTablero, filtrarTablero, manda, rondas, tituloRonda, type TareaTablero } from './tableroModelo';
 import type { TareaObjetivo, EstadoTarea } from '$lib/servicios/objetivos';
 
 const proyectos = [{ id: 'p', nombre: 'Empanadas' }, { id: 'a', nombre: 'Andy' }, { id: 'v', nombre: 'Sin tareas' }];
@@ -42,7 +42,7 @@ test('combina búsqueda sin tildes por proyecto o título con todos los filtros 
   ];
   const modelo = armarTablero(proyectos, tareas);
   const vista = filtrarTablero(modelo, 'todas', ' EMPANADAS ');
-  expect(vista.resumen).toEqual({ todas: 2, necesitan: 1, en_curso: 1, verificadas: 1, fallidas: 1 });
+  expect(vista.resumen).toEqual({ todas: 1, necesitan: 1, en_curso: 1, verificadas: 1, fallidas: 1 });
   for (const filtro of ['necesitan', 'en_curso', 'fallidas'] as const) {
     expect(filtrarTablero(modelo, filtro, 'PANADERIA').grupos[0].filas.map(f => f.tarea.id)).toEqual(['panadería']);
   }
@@ -64,7 +64,7 @@ test('incluye espera del operador sin fases y revisión manual pendiente en aten
   espera.objetivo.estado = 'esperando_operador';
   const manual = tarea('manual', proyectos[0], [{ ...fase('m', 'pendiente'), revision_manual: true }]);
   const vista = filtrarTablero(armarTablero(proyectos, [espera, manual]), 'necesitan', '');
-  expect(vista.resumen.necesitan).toBe(2);
+  expect(vista.resumen.necesitan).toBe(1);
   expect(vista.grupos[0].filas).toHaveLength(2);
 });
 
@@ -85,4 +85,63 @@ test('las celdas usan todos los estados y criterios del motor sin traducirlos a 
   const actualizado = armarTablero(proyectos, [tarea('estados', proyectos[0], [...fases].reverse())]);
   expect(actualizado.grupos[0].filas[0].celdas[0]?.id).toBe('7');
   expect(fases[0].id).toBe('0');
+});
+
+test('rondas en orden de creación, títulos y cancelación sin perder los originales', () => {
+  const original = tarea('1'), medio = tarea('2'), ultima = tarea('3');
+  original.titulo = 'Empanadas';
+  ultima.titulo = 'Empanadas, segunda ronda';
+  expect(tituloRonda(original)).toBe('Primera ronda');
+  expect(tituloRonda(ultima)).toBe('Segunda ronda');
+  expect(rondas([original])).toEqual([original]);
+  expect(rondas([original, ultima])).toEqual([original, ultima]);
+  original.objetivo.creado_en = '2026-01-01';
+  ultima.objetivo.creado_en = '2026-01-03';
+  medio.objetivo.creado_en = '2026-01-02';
+  medio.objetivo.cancelado = true;
+  const lista = [original, medio, ultima];
+  expect(rondas(lista)).toEqual([ultima, original]);
+  expect(rondas(lista, '2')).toEqual([ultima, medio, original]);
+  expect(filtrarTablero(armarTablero(proyectos, lista), 'todas', 'Título 2').grupos).toHaveLength(0);
+  original.objetivo.cancelado = ultima.objetivo.cancelado = true;
+  expect(rondas(lista)).toEqual([ultima, medio, original]);
+  expect(manda(lista)).toBe(ultima);
+});
+
+test('manda atención, trabajo, espera, pausa y finalmente la última terminada', () => {
+  const lista = ['fallida', 'en_curso', 'pendiente', 'pendiente', 'verificada', 'verificada'].map((estado, i) => {
+    const t = tarea(String(i), proyectos[0], [fase('fase-1', estado as EstadoTarea)]);
+    t.objetivo.creado_en = '2026-01-0' + (i + 1);
+    return t;
+  });
+  lista[3].objetivo.pausado = true;
+  for (const i of [0, 1, 2, 3, 5]) {
+    expect(manda(lista.slice(Math.min(i, 4)))).toBe(lista[i]);
+  }
+  const vista = filtrarTablero(armarTablero(proyectos, lista), 'verificadas', 'Título 4');
+  expect(vista.grupos).toHaveLength(1);
+  expect(vista.grupos[0]).toMatchObject({ total: 6, verificadas: 2, cantidad: 6 });
+  expect(vista.grupos[0].principal.tarea.id).toBe('0');
+  expect(vista.grupos[0].filas[0].tarea.id).toBe('4');
+});
+
+test('una ficha de 17 fases en cinco rondas conserva foco, filtros e identidad de la fase', () => {
+  const tareas = [6, 5, 4, 3, 2, 1].map((n, i) => {
+    const t = tarea(String(i), proyectos[0], Array.from({ length: n }, (_, k) =>
+      fase('fase-' + (k + 1), n === 1 ? 'en_curso' : 'verificada')));
+    t.objetivo.cancelado = n === 4;
+    t.objetivo.creado_en = '2026-02-0' + (i + 1);
+    return t;
+  });
+  const tablero = armarTablero(proyectos, tareas);
+  const vista = filtrarTablero(tablero, 'todas', '');
+  expect(vista.resumen).toMatchObject({ todas: 1, verificadas: 1, en_curso: 1 });
+  expect(vista.grupos).toHaveLength(1);
+  expect(vista.grupos[0]).toMatchObject({ cantidad: 5, total: 17, verificadas: 16 });
+  expect(vista.grupos[0].principal.tarea.id).toBe('5');
+  const resultado = filtrarTablero(tablero, 'verificadas', 'Título 1').grupos[0];
+  expect(resultado.filas[0].tarea.id).toBe('1');
+  expect(resultado.filas[0].celdas[0].id).toBe('fase-1');
+  expect(resultado.principal.tarea.id).toBe('5');
+  expect(resultado.principal.celdas[0].id).toBe('fase-1');
 });

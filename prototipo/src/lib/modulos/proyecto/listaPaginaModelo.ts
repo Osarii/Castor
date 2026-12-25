@@ -1,3 +1,5 @@
+import { manda, type TareaTablero } from '../tablero/tableroModelo';
+import { tituloFase } from '../tablero/fasesModelo';
 import type { EstadoTarea } from '$lib/modulos/persistente/contrato';
 
 export function contarTareasPendientes(tareas: readonly { estado: string }[]): number {
@@ -38,4 +40,14 @@ export function segmentosProyecto(tareas: readonly {
     id: JSON.stringify([t.id, fase.id]), tarea: t.id, fase: fase.id, numero: i + 1,
     titulo: t.titulo, estado: fase.estado, tono: tonosFase[fase.estado],
   })));
+}
+
+export function fasesDeLaTira(tareas: readonly TareaTablero[]) {
+  const ronda = manda(tareas);
+  if (!ronda) return [];
+  const segmentos = segmentosProyecto([ronda]);
+  if (tareas.length === 1) return segmentos;
+  return segmentos.map((segmento, i) => ({
+    ...segmento, titulo: tituloFase(ronda.objetivo.tareas[i]),
+  }));
 }

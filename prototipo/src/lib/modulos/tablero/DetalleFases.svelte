@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Ronda from './Ronda.svelte';
+  import { rondas } from './tableroModelo';
   import BotonAccionHoy from '$lib/modulos/hoy/BotonAccionHoy.svelte';
   import { accionPendiente, notaCuota, textoTrabajo } from '$lib/modulos/hoy/portadaHoyModelo';
   import type { ObjetivoResumido } from '$lib/servicios/planVivo';
@@ -6,7 +8,8 @@
   import FocoFases from './FocoFases.svelte';
   import { estadoTareaTablero, etiquetaFase, faseEnJuego, resumenAlDia, tituloFase, type FilaTablero } from './fasesModelo';
 
-  let { fila, nombre, resumen: lectura, entra = false, alAbrirProyecto, alAbrirTarea, alAbrirFase }: {
+  let { filas, fila, nombre, resumen: lectura, entra = false, alAbrirProyecto, alAbrirTarea, alAbrirFase }: {
+    filas: FilaTablero[];
     fila: FilaTablero;
     nombre: string;
     resumen?: ObjetivoResumido;
@@ -14,7 +17,7 @@
     entra?: boolean;
     alAbrirProyecto: () => void;
     alAbrirTarea: (evento: MouseEvent) => void;
-    alAbrirFase: (fase: string, evento: MouseEvent) => void;
+    alAbrirFase: (id: string, fase: string, evento: MouseEvent) => void;
   } = $props();
 
   const fases = $derived(fila.tarea.objetivo.tareas);
@@ -30,6 +33,10 @@
   const nota = $derived(pendiente && notaCuota(pendiente));
   const avance = $derived(`${fila.verificadas} de ${total} fases verificadas`);
   const faseAviso = $derived(resumen?.aviso?.fase || fase?.id);
+  const planes = $derived(new Map(filas.map(f => [f.tarea.id, f])));
+  const orden = $derived(rondas(filas.map(f => f.tarea)));
+  let seleccion = $derived<string>(fila.tarea.id);
+  const activa = $derived(seleccion && !orden.some(t => t.id === seleccion) ? fila.tarea.id : seleccion);
 </script>
 
 <FocoFases {fila} {estado} {entra} titulo="titulo-fases">
@@ -41,9 +48,9 @@
     <div class="acciones-fases">
       {#if pendiente}
         <BotonAccionHoy objetivo={fila.tarea.id} accion={pendiente} clase="boton-fases lleno" describe={nota ? 'nota-fases' : undefined} />
-        <button type="button" class="boton-fases suave" onclick={e => faseAviso ? alAbrirFase(faseAviso, e) : alAbrirTarea(e)}>Ver qué hizo</button>
+        <button type="button" class="boton-fases suave" onclick={e => faseAviso ? alAbrirFase(fila.tarea.id, faseAviso, e) : alAbrirTarea(e)}>Ver qué hizo</button>
       {:else}
-        <button type="button" class="boton-fases lleno" onclick={e => faseAviso ? alAbrirFase(faseAviso, e) : alAbrirTarea(e)}>Revisar la fase</button>
+        <button type="button" class="boton-fases lleno" onclick={e => faseAviso ? alAbrirFase(fila.tarea.id, faseAviso, e) : alAbrirTarea(e)}>Revisar la fase</button>
       {/if}
     </div>
   {:else}
@@ -62,7 +69,7 @@
     {/if}
     <div class="acciones-fases">
       {#if trabajando}
-        <button type="button" class="boton-fases lleno" onclick={e => fase ? alAbrirFase(fase.id, e) : alAbrirTarea(e)}>Ver la fase</button>
+        <button type="button" class="boton-fases lleno" onclick={e => fase ? alAbrirFase(fila.tarea.id, fase.id, e) : alAbrirTarea(e)}>Ver la fase</button>
         {#if pausar}<BotonAccionHoy objetivo={fila.tarea.id} accion={pausar} clase="boton-fases suave" />{/if}
       {:else if pendiente}
         <BotonAccionHoy objetivo={fila.tarea.id} accion={pendiente} clase="boton-fases lleno" describe={nota ? 'nota-fases' : undefined} />
@@ -76,26 +83,31 @@
   {#if nota}<p id="nota-fases" class="nota">{nota}</p>{/if}
 </FocoFases>
 
-{#if total}
+{#if total || filas.length > 1}
   <section class="plan-fases" aria-labelledby="titulo-plan">
     <header>
       <h3 id="titulo-plan">Fases</h3>
       {#if trabajando || pendiente || alerta}<button type="button" onclick={alAbrirProyecto}>Abrir proyecto</button>{/if}
     </header>
-    <ol>
-      {#each fases as f, i (f.id)}
-        {@const tono = fila.fases[i]}
-        {@const etiqueta = etiquetaFase(f.estado, tono)}
-        <li>
-          <button type="button" class="fase-plan" class:actual={i === enJuego && (alerta || trabajando)} data-fase={tono} title={f.criterio || 'Sin criterio definido'}
-            aria-label={`Fase ${i + 1}: ${tituloFase(f)}. ${etiqueta}. Abrir fase.`} onclick={e => alAbrirFase(f.id, e)}>
-            <span class="marca" aria-hidden="true" use:cambio={{ valor: tono }}><i></i></span>
-            <span class="titulo-fase">{tituloFase(f)}</span>
-            <small>{etiqueta}</small>
-          </button>
-        </li>
-      {/each}
-    </ol>
+    {#each orden as ronda (ronda.id)}
+      {@const plan = planes.get(ronda.id)!}
+      <Ronda tarea={ronda} multiple={filas.length > 1} abierta={activa === ronda.id} cambiar={() => seleccion = activa === ronda.id ? '' : ronda.id}>
+        <ol>
+          {#each ronda.objetivo.tareas as f, i (JSON.stringify([ronda.id, f.id]))}
+            {@const tono = plan.fases[i]}
+            {@const etiqueta = etiquetaFase(f.estado, tono)}
+            <li>
+              <button type="button" class="fase-plan" class:actual={ronda.id === fila.tarea.id && i === enJuego && (alerta || trabajando)} data-fase={tono} title={f.criterio || 'Sin criterio definido'}
+                aria-label={`Fase ${i + 1}: ${tituloFase(f)}. ${etiqueta}. Abrir fase.`} onclick={e => alAbrirFase(ronda.id, f.id, e)}>
+                <span class="marca" aria-hidden="true" use:cambio={{ valor: tono }}><i></i></span>
+                <span class="titulo-fase">{tituloFase(f)}</span>
+                <small>{etiqueta}</small>
+              </button>
+            </li>
+          {/each}
+        </ol>
+      </Ronda>
+    {/each}
   </section>
 {/if}
 

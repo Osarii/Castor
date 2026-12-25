@@ -7,7 +7,13 @@ const lista = readFileSync(new URL('./ListaFases.svelte', import.meta.url), 'utf
 describe('diagnóstico del tablero (sin modificar su implementación)', () => {
   test('las listas de proyectos y tareas conservan claves estables', () => {
     expect(lista).toContain('{#each vista.grupos as grupo (grupo.proyecto.id)}');
-    expect(lista).toContain('{#each grupo.filas as fila (fila.tarea.id)}');
+    expect(lista).not.toContain('each grupo.filas');
+    expect(lista.match(/@render filaTarea/g)).toHaveLength(1);
+    expect(lista).toContain('grupo.principal');
+    const detalle = readFileSync(new URL('./DetalleFases.svelte', import.meta.url), 'utf8');
+    expect(detalle).toContain('{#each orden as ronda (ronda.id)}');
+    expect(detalle).toContain('JSON.stringify([ronda.id, f.id])');
+    expect(detalle).toContain('alAbrirFase(ronda.id, f.id, e)');
   });
 
   test('expone errores de carga y estado de actualización', () => {

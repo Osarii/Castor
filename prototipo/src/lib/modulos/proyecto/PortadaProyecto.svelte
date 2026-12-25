@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { tituloRonda } from '../tablero/tableroModelo';
   import { untrack } from 'svelte';
   import { cargarTareas, tareasUI } from '$lib/estado';
   import { nav } from '$lib/estado/navegacion.svelte';
@@ -87,7 +88,7 @@
   const pausar = $derived(estado === 'trabajando' ? resumen?.acciones.find(a => a.accion === 'pausar') : undefined);
   const nota = $derived(pendiente && notaCuota(pendiente));
   const texto = $derived(textoFoco({ estado, total: fases.length, verificadas: fila?.verificadas ?? 0, indice, fase, resumen,
-    tarea: tareas.length > 1 && tarea?.titulo !== proyecto.nombre ? tarea?.titulo : undefined, cierre: cierreEnFoco ? cierre.datos : undefined }));
+    tarea: tareas.length > 1 && tarea ? tituloRonda(tarea) : undefined, cierre: cierreEnFoco ? cierre.datos : undefined }));
   const recientes = $derived(loUltimo(fases, estado === 'trabajando' || estado === 'atencion' ? fase?.id : undefined));
   // Recuperar: lo que el motor permite además de la acción principal.
   const decision = $derived(tarea ? decisionTarea(tarea.objetivo) : null);
@@ -104,7 +105,7 @@
     if (nav.recorrido === proyecto.id && cierre.terminado) { cierre.abrirVisor(); nav.recorrido = null; }
   });
 
-  // Otras tareas.
+  // Rondas.
   const guardada = untrack(() => paginas.get(proyecto.id));
   let filtro = $state<FiltroTablero | null>(guardada?.filtro ?? null);
   let pagina = $state(guardada?.pagina ?? 0);
@@ -206,7 +207,7 @@
       {#if otras.length}
         <section aria-labelledby="titulo-otras">
           <header>
-            <h3 id="titulo-otras">Otras tareas</h3>
+            <h3 id="titulo-otras">Rondas</h3>
             {#if filtros.length > 1}
               <div class="filtros" role="group" aria-label="Filtrar tareas por estado">
                 {#each filtros as f (f)}
@@ -223,11 +224,11 @@
               <li data-origen-tarea={t.id} title={`Identificador ${t.id.slice(0, 8)}`}>
                 <button type="button" class="tarea" data-fila onclick={() => elegir(t.id)}>
                   <FiguraProyecto lados={ladosTarea(f?.fases ?? [])} tamano={42} cambia />
-                  <span><b>{t.titulo}</b><small data-tono={linea?.tono}>{linea?.texto}</small></span>
+                  <span><b>{tituloRonda(t)}</b><small data-tono={linea?.tono}>{linea?.texto}</small></span>
                 </button>
                 {#if confirmada?.id === t.id}{#key confirmada.marca}<Confirmacion marca={confirmada.marca} mensaje="Continuación confirmada" />{/key}{/if}
                 <details class="popover-vista" use:plegable={{ popover: true }}>
-                  <summary class="control-vista icono-vista" title="Acciones de la tarea" aria-label={`Acciones de ${t.titulo}`}><Icono nombre="ordenar" /></summary>
+                  <summary class="control-vista icono-vista" title="Acciones de la tarea" aria-label={`Acciones de ${tituloRonda(t)}`}><Icono nombre="ordenar" /></summary>
                   <div class="contenido-popover-vista">
                     {#each acciones as a (a.pestana)}<button type="button" class="control-vista" data-cierra-popover onclick={() => abrir(t.id, a.pestana)}>{a.texto}</button>{/each}
                     {#if t.objetivo.pausado && !t.objetivo.cancelado && !t.objetivo.vencido}

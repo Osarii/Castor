@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Ronda from '../tablero/Ronda.svelte';
+  import { manda } from '../tablero/tableroModelo';
   import { untrack } from 'svelte';
   import { tareasUI } from '$lib/estado';
   import { usarNavegacion } from '$lib/estado/navegacion.svelte';
@@ -25,7 +27,10 @@
     nuevaTarea: (criterio?: string) => void;
     abrir: (objetivo: string, fase: string) => void;
   } = $props();
-  const { nav } = usarNavegacion();
+  const { nav, irTarea } = usarNavegacion();
+  let plegada = $state<string>();
+  const inicial = $derived(nav.fase && nav.tarea ? nav.tarea : tarea?.id ?? manda(tareas)?.id);
+  const activa = $derived(plegada === inicial && !nav.fase ? undefined : inicial);
   const cuaderno = usarCuaderno(untrack(() => proyecto.id));
   const vista = $derived(cuaderno.preferencias.vistaTablero);
   const modos: [VistaTareas, string][] = [['lista', 'Por orden'], ['tablero', 'Por estado']];
@@ -51,14 +56,27 @@
   <VistaTableroIAs proyectoId={proyecto.id} {tareas} manuales={cuaderno.preferencias.manuales} decisiones={cuaderno.preferencias.propuestasResueltas}
     error={cuaderno.error ? 'No se pudieron guardar los cambios en este equipo.' : ''}
     guardarManuales={cuaderno.guardarManuales} resolver={cuaderno.resolver} {nuevaTarea} {abrir} />
-{:else if tarea}
-  {#if !ejecucionAutomatica(tarea)}<div class="preparacion-fases"><PreparacionProyecto repo={contexto?.repo ?? ''} /></div>{/if}
-  <LimiteVista mensaje="No se pudieron abrir las fases.">
-    {#await import('../persistente/TrabajoPersistente.svelte')}<CargaEscritorio mensaje="Cargando fases…" />{:then modulo}
-      <modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={tarea.id} inicial={tarea}
-        {contexto} seguirNavegacion decisionCompartida={decision} modos={selector} />
-    {/await}
-  </LimiteVista>
+{:else if tareas.length}
+  {#if tareas.length > 1}{@render selector()}{/if}
+  {#each tareas as ronda (ronda.id)}
+    {@const objetivo = ronda.objetivo}
+    <Ronda tarea={ronda} multiple={tareas.length > 1} abierta={activa === ronda.id}
+      cambiar={() => {
+        if (activa === ronda.id) plegada = ronda.id;
+        else {
+          plegada = undefined;
+          if (ronda.id !== nav.tarea) irTarea(proyecto.id, ronda.id, 'fases');
+        }
+      }}>
+      {#if !ejecucionAutomatica(objetivo)}<div class="preparacion-fases"><PreparacionProyecto repo={contexto?.repo ?? ''} /></div>{/if}
+      <LimiteVista mensaje="No se pudieron abrir las fases.">
+        {#await import('../persistente/TrabajoPersistente.svelte')}<CargaEscritorio mensaje="Cargando fases…" />{:then modulo}
+          <modulo.default trabajoId={proyecto.trabajo_id} trabajoTitulo={proyecto.nombre} objetivoId={ronda.id} inicial={objetivo}
+            {contexto} seguirNavegacion decisionCompartida={ronda.id === tarea?.id ? decision : undefined} modos={tareas.length === 1 ? selector : undefined} />
+        {/await}
+      </LimiteVista>
+    </Ronda>
+  {/each}
 {:else}
   {@render selector()}
   {#if tareasUI.error}<EstadoVacio tipo="error" titulo="No se pudieron cargar las tareas" detalle={tareasUI.error} />
