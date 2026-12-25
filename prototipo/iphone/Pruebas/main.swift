@@ -124,14 +124,15 @@ if let codigo = ProcessInfo.processInfo.environment["QUIMERA_CODIGO"].flatMap(Co
 }
 
 struct EnProyecto: View {
+    var id = "v"
     @Namespace private var salto
-    var body: some View { NavigationStack { PantallaProyecto(id: "v", salto: salto, irAtencion: {}) } }
+    var body: some View { NavigationStack { PantallaProyecto(id: id, salto: salto, irAtencion: {}) } }
 }
 
 if CommandLine.arguments.count > 1 {
     let carpeta = URL(fileURLWithPath: CommandLine.arguments[1])
     _ = NSApplication.shared
-    func foto<V: View>(_ nombre: String, _ vista: V) {
+    func foto<V: View>(_ nombre: String, _ vista: V, _ a: Almacen = a) {
         let t = NSSize(width: 440, height: 956)
         let h = NSHostingView(rootView: vista.environment(a).environment(\.colorScheme, .dark).frame(width: 440, height: 956).padding(.top, 0))
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: t), styleMask: .borderless, backing: .buffered, defer: false)
@@ -145,6 +146,14 @@ if CommandLine.arguments.count > 1 {
         try! r.representation(using: .png, properties: [:])!.write(to: carpeta.appending(path: "\(nombre).png"))
         w.close()
     }
+    let muestras = try [(fases(["Datos", "Biblioteca", "Audio", "Servidor", "Grupos", "Instalación"], hechas: 6, siguiente: "pendiente"), "Glosa"), (play, "Glosa, segunda ronda"), (fases(["Ajustar frases"], hechas: 0, siguiente: "en_curso"), "Glosa, ajustar frases")].enumerated().map { i, datos in
+        let estado = i == 2 ? "trabajando" : "terminado"
+        let contenido = #"{"id":"r\#(i+1)","titulo":"\#(datos.1)","grupo":{"id":"r1","titulo":"Glosa","ronda":\#(i+1)},"estado":"\#(estado)","fases":\#(datos.0),"pasos":[],"eventos":[],"acciones":[]}"#
+        return (try leer(Proyecto.self, contenido), try leer(Detalle.self, contenido))
+    }
+    let glosa = Almacen.muestra(Lista(equipo: "Mac", proyectos: muestras.map { $0.0 }), detalles: muestras.map { $0.1 })
+    foto("1b-rondas", Principal(), glosa)
+    foto("2e-rondas", EnProyecto(id: "r3"), glosa)
     foto("1-proyectos", Principal())
     foto("2-proyecto", EnProyecto())
     foto("2b-fase", PantallaFase(destino: destinoFase))

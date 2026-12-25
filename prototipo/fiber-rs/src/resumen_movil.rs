@@ -137,7 +137,11 @@ pub struct DetalleMovil {
 pub fn listar(data: &Path, trabajando: &dyn Fn(&str) -> bool) -> Result<Vec<ProyectoMovil>, String> {
     let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
     let grupos = agrupar(&objetivos);
-    Ok(objetivos.iter().zip(grupos).map(|(o, grupo)| {
+    let activas: std::collections::HashSet<_> = objetivos.iter()
+        .filter(|o| !o.cancelado).filter_map(carpeta).collect();
+    Ok(objetivos.iter().zip(grupos)
+        .filter(|(o, _)| !o.cancelado || !carpeta(o).is_some_and(|ruta| activas.contains(ruta)))
+        .map(|(o, grupo)| {
         let mut proyecto = resumir(data, o, trabajando(&o.id));
         proyecto.grupo = grupo;
         proyecto

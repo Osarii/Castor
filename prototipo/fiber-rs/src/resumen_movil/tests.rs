@@ -154,6 +154,25 @@ fn una_pregunta_llega_completa_y_solo_se_responde_la_vigente() {
 }
 
 #[test]
+fn canceladas_solo_si_no_hay_otra_vigente() {
+    let d = dir();
+    let cancelar = |o: &Objetivo| StorePorOperacion::nuevo(d.clone()).cambiar(&o.id, "cancelar", &mut |o| {
+        o.cancelado = true;
+        Ok(())
+    }).unwrap();
+    let a = objetivo(&d, &[EstadoTarea::Pendiente]);
+    cancelar(&a);
+    let contar = || listar(&d, &|_| false).unwrap().len();
+    assert_eq!(contar(), 1);
+    let b = objetivo(&d, &[EstadoTarea::Pendiente]);
+    assert_eq!(contar(), 1);
+    assert!(detalle(&d, &a.id, false).unwrap().is_some());
+    cancelar(&b);
+    assert_eq!(contar(), 2);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn rondas_por_carpeta() {
     let d = dir();
     let mut a = objetivo(&d, &[EstadoTarea::Pendiente, EstadoTarea::Pendiente]);

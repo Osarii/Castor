@@ -49,7 +49,7 @@ private struct DetalleRonda: View {
                                 DisclosureGroup {
                                     fases.padding(.top, 12)
                                 } label: {
-                                    Text("\(r.tituloRonda) · \(r.fases.count) fases").font(.headline)
+                                    Text("\(r.tituloRonda) · \(r.fases.count) \(r.fases.count == 1 ? "fase" : "fases")").font(.headline)
                                 }.tint(Color.texto2).foregroundStyle(Color.texto)
                             } else {
                                 Text(r.tituloRonda).font(.headline).foregroundStyle(Color.texto)
