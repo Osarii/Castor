@@ -39,7 +39,7 @@ enum Avisos {
         let antes = UserDefaults.standard.dictionary(forKey: clave) as? [String: String] ?? [:]
         for p in novedades(antes: antes, ahora: l.proyectos) {
             let n = UNMutableNotificationContent()
-            n.title = p.estado == .terminado ? "\(p.titulo) terminó" : "\(p.titulo) te necesita"
+            n.title = p.estado == .terminado ? "\(p.nombre) terminó" : "\(p.nombre) te necesita"
             n.body = p.estado == .terminado ? "Todas las fases quedaron verificadas." : p.aviso?.titulo ?? ""
             n.sound = .default
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: p.id, content: n, trigger: nil))

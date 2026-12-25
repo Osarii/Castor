@@ -77,7 +77,16 @@ pub struct AvisoMovil {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GrupoMovil {
+    pub id: String,
+    pub titulo: String,
+    pub ronda: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ProyectoMovil {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grupo: Option<GrupoMovil>,
     pub id: String,
     pub titulo: String,
     pub estado: EstadoProyectoMovil,
@@ -126,16 +135,59 @@ pub struct DetalleMovil {
 
 /// Lista los proyectos vigentes. Es de solo lectura.
 pub fn listar(data: &Path, trabajando: &dyn Fn(&str) -> bool) -> Result<Vec<ProyectoMovil>, String> {
-    Ok(JsonObjetivosStore::listar_solo_lectura(data)?
-        .iter()
-        .map(|o| resumir(data, o, trabajando(&o.id)))
-        .collect())
+    let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
+    let grupos = agrupar(&objetivos);
+    Ok(objetivos.iter().zip(grupos).map(|(o, grupo)| {
+        let mut proyecto = resumir(data, o, trabajando(&o.id));
+        proyecto.grupo = grupo;
+        proyecto
+    }).collect())
+}
+
+fn carpeta(o: &Objetivo) -> Option<&str> {
+    let mut rutas = o.tareas.iter().flat_map(|t| &t.entrada.variantes).map(|v| {
+        v.manifiesto["project"]["repo"].as_str()
+            .map(|ruta| ruta.trim().trim_end_matches(['/', char::from(92)]))
+            .filter(|ruta| !ruta.is_empty())
+    });
+    let primera = rutas.next()??;
+    rutas.all(|ruta| ruta == Some(primera)).then_some(primera)
+}
+
+fn agrupar(objetivos: &[Objetivo]) -> Vec<Option<GrupoMovil>> {
+    let mut carpetas = std::collections::HashMap::new();
+    for (i, o) in objetivos.iter().enumerate() {
+        if let Some(ruta) = carpeta(o) {
+            carpetas.entry(ruta).or_insert_with(Vec::new).push(i);
+        }
+    }
+    let mut grupos = vec![None; objetivos.len()];
+    for indices in carpetas.values_mut() {
+        if indices.iter().any(|&i| !objetivos[i].cancelado) {
+            indices.retain(|&i| !objetivos[i].cancelado);
+        }
+        if indices.len() < 2 { continue }
+        indices.sort_by_key(|&i| &objetivos[i].creado_en);
+        let primero = &objetivos[indices[0]];
+        for (n, &i) in indices.iter().enumerate() {
+            grupos[i] = Some(GrupoMovil {
+                id: primero.id.clone(),
+                titulo: recortar(&primero.titulo, MAX_TITULO),
+                ronda: n + 1,
+            });
+        }
+    }
+    grupos
 }
 
 /// Detalle de un proyecto con lo que ocurre en su fase actual. Es de solo lectura.
 pub fn detalle(data: &Path, id: &str, trabajando: bool) -> Result<Option<DetalleMovil>, String> {
     let objetivos = JsonObjetivosStore::listar_solo_lectura(data)?;
-    Ok(objetivos.iter().find(|o| o.id == id).map(|o| detallar(data, o, trabajando)))
+    Ok(objetivos.iter().position(|o| o.id == id).map(|i| {
+        let mut resultado = detallar(data, &objetivos[i], trabajando);
+        resultado.proyecto.grupo = agrupar(&objetivos).swap_remove(i);
+        resultado
+    }))
 }
 
 pub(crate) fn detallar(data: &Path, o: &Objetivo, trabajando: bool) -> DetalleMovil {
@@ -218,6 +270,7 @@ pub(crate) fn resumir(data: &Path, o: &Objetivo, trabajando: bool) -> ProyectoMo
         None => (espera(o), None),
     };
     ProyectoMovil {
+        grupo: None,
         id: o.id.clone(),
         titulo: recortar(&o.titulo, MAX_TITULO),
         estado,

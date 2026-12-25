@@ -46,6 +46,19 @@ for malo in ["quimera:8.8.8.8:8790#\(clave)", "quimera:100.128.0.1:8790#\(clave)
              "https://100.64.0.1:8790#\(clave)", "quimera:100.64.0.1:0#\(clave)", "quimera:100.64.0.1:8790#corto", "quimera:100.64.0.1:8790/x#\(clave)", ""] {
     comprobar(CodigoMac(malo) == nil, "rechaza «\(malo.prefix(44))»")
 }
+comprobar(futuro.grupo == nil && agrupar([futuro]).first?.id == futuro.id, "Mac sin grupo")
+func rondaPrueba(_ n: Int) throws -> Proyecto {
+    try leer(Proyecto.self, #"{"id":"r\#(n)","titulo":"Glosa, segunda ronda","grupo":{"id":"r1","titulo":"Glosa","ronda":\#(n)},"estado":"atencion","fases":\#(brujula),"acciones":[{"accion":"volver_a_auditar","fase":"fase-3","usa_cuota":true}]}"#)
+}
+let rondas = try [rondaPrueba(2), rondaPrueba(1)]
+var otra = lista.proyectos.first { $0.estado == .trabajando }!
+otra.grupo = Grupo(id: "r1", titulo: "Glosa", ronda: 3)
+comprobar(agrupar(rondas + [otra]).first?.id == "r2", "un aviso manda sobre una ronda trabajando")
+let juntos = agrupar(rondas)
+comprobar(juntos.count == 1 && juntos[0].principal.nombre == "Glosa" && juntos[0].principal.tituloRonda == "Segunda ronda", "una entrada por proyecto")
+comprobar(juntos[0].total == 12, "suma las fases")
+comprobar(juntos[0].id == "r2" && juntos[0].principal.puede(.volverAAuditar) != nil, "acción de la ronda más reciente")
+comprobar(Almacen.muestra(Lista(equipo: "Mac", proyectos: rondas)).pendientes.count == 2, "dos avisos")
 let novedades = Avisos.novedades(antes: ["v": "trabajando", "b": "trabajando", "c": "pausado", "p": "terminado"], ahora: lista.proyectos).map(\.id)
 comprobar(novedades == ["b"], "avisa solo por cambios que importan")
 for n in [3, 4, 6, 7, 12] {

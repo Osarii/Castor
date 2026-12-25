@@ -38,7 +38,21 @@ struct Aviso: Decodable, Hashable {
     var cuerpo: String { pregunta?.texto ?? detalle }
 }
 
+struct Grupo: Decodable, Hashable {
+    let id: String
+    let titulo: String
+    let ronda: Int
+}
+
 struct Proyecto: Decodable, Hashable, Identifiable {
+    var grupo: Grupo?
+    var nombre: String { grupo?.titulo ?? titulo }
+    var tituloRonda: String {
+        guard let grupo else { return titulo }
+        let resto = titulo.hasPrefix(grupo.titulo) ? String(titulo.dropFirst(grupo.titulo.count)) : titulo
+        let texto = resto.trimmingCharacters(in: CharacterSet(charactersIn: ",:–—- ").union(.whitespacesAndNewlines))
+        return texto.isEmpty ? "Ronda \(grupo.ronda)" : texto.prefix(1).uppercased() + texto.dropFirst()
+    }
     let id: String
     let titulo: String
     let estado: EstadoProyecto
@@ -180,5 +194,26 @@ extension JSONDecoder {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         return d
+    }
+}
+
+struct Conjunto: Identifiable {
+    let rondas: [Proyecto]
+    let principal: Proyecto
+    var id: String { principal.id }
+    var total: Int { rondas.reduce(0) { $0 + $1.fases.count } }
+    var posicion: Int {
+        principal.posicion + rondas.filter { $0.id != id }.reduce(0) { $0 + $1.verificadas }
+    }
+}
+
+func agrupar(_ proyectos: [Proyecto]) -> [Conjunto] {
+    let grupos = Dictionary(grouping: proyectos) { $0.grupo?.id ?? $0.id }
+    let prioridad: [EstadoProyecto] = [.atencion, .trabajando, .enEspera, .pausado]
+    return proyectos.compactMap { p in
+        guard let miembros = grupos[p.grupo?.id ?? p.id], miembros.last?.id == p.id else { return nil }
+        let rondas = miembros.sorted { ($0.grupo?.ronda ?? 0) > ($1.grupo?.ronda ?? 0) }
+        let principal = prioridad.lazy.compactMap { estado in rondas.first { $0.estado == estado } }.first
+        return Conjunto(rondas: rondas, principal: principal ?? rondas[0])
     }
 }

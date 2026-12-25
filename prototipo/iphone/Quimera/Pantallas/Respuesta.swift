@@ -15,7 +15,7 @@ struct PantallaRespuesta: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text(proyecto.titulo).font(.headline).foregroundStyle(Color.sobreRojo).lineLimit(1)
+                    Text(proyecto.nombre).font(.headline).foregroundStyle(Color.sobreRojo).lineLimit(1)
                     Spacer(minLength: 12)
                     Button { cerrar() } label: { Image(systemName: "xmark").font(.headline).foregroundStyle(Color.crema).frame(width: 46, height: 46).background(Color.rojoHondo, in: .circle) }
                         .buttonStyle(Tocable()).accessibilityLabel("Cerrar")

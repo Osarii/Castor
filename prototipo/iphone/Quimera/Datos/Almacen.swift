@@ -48,11 +48,13 @@ final class Almacen {
 
     var pendientes: [Proyecto] { proyectos.filter { $0.estado == .atencion } }
     /// El que protagoniza la portada: primero lo que se mueve.
-    var destacado: Proyecto? {
+    var conjuntos: [Conjunto] { agrupar(proyectos) }
+    var destacado: Conjunto? {
+        let lista = conjuntos
         for estado in [EstadoProyecto.trabajando, .enEspera, .pausado, .atencion] {
-            if let p = proyectos.last(where: { $0.estado == estado }) { return p }
+            if let p = lista.last(where: { $0.principal.estado == estado }) { return p }
         }
-        return proyectos.last
+        return lista.last
     }
     func proyecto(_ id: String) -> Proyecto? { proyectos.first { $0.id == id } }
 

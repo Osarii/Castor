@@ -281,6 +281,7 @@ pub(crate) fn portada_demo(real: PortadaHoy) -> PortadaHoy {
     let fase = fase_demo_actual();
     let foco = DetalleMovil {
         proyecto: ProyectoMovil {
+            grupo: None,
             id: fase.objetivo_id,
             titulo: fase.objetivo_titulo,
             estado: EstadoProyectoMovil::Trabajando,

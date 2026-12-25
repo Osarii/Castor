@@ -2,8 +2,22 @@ import SwiftUI
 
 struct PantallaProyecto: View {
     @Environment(Almacen.self) private var almacen
+    let id: String
+    let salto: Namespace.ID
+    let irAtencion: () -> Void
+    var body: some View {
+        let conjunto = almacen.conjuntos.first { grupo in grupo.rondas.contains { $0.id == id } }
+        let actual = conjunto?.principal.id ?? id
+        DetalleRonda(id: actual, rondas: conjunto?.rondas ?? [], salto: salto, irAtencion: irAtencion)
+            .id(actual)
+    }
+}
+
+private struct DetalleRonda: View {
+    @Environment(Almacen.self) private var almacen
     @Environment(\.dismiss) private var cerrar
     let id: String
+    let rondas: [Proyecto]
     let salto: Namespace.ID
     let irAtencion: () -> Void
     @State private var porConfirmar: AccionPosible?
@@ -19,13 +33,30 @@ struct PantallaProyecto: View {
                 VStack(alignment: .leading, spacing: 0) {
                     cabecera(p)
                     Text(rotulo(p)).font(.headline).foregroundStyle(p.estado == .trabajando ? Color.verde : p.estado == .atencion ? Color.rojoTexto : Color.texto2).padding(.top, 30)
-                    Text(p.fase?.titulo ?? p.titulo).font(.system(size: 40, weight: .bold)).tracking(-1).foregroundStyle(Color.texto)
+                    Text(p.fase?.titulo ?? p.nombre).font(.system(size: 40, weight: .bold)).tracking(-1).foregroundStyle(Color.texto)
                         .minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     if p.estado == .atencion { atencion(p).padding(.top, 24).transition(Asomar()) } else if let d = detalle, p.estado == .trabajando { Actividad(detalle: d).padding(.top, 24).transition(Asomar()) }
                     else if detalle == nil { Cargador(tamano: 64).frame(maxWidth: .infinity).padding(.top, 40).transition(.opacity) }
                     controles(p).padding(.top, 20)
                     if p.fase != nil { Button("Preguntarle a la IA") { preguntando = true }.buttonStyle(BotonLleno(fondo: .panel, tinta: .texto)).padding(.top, 12) }
-                    Fases(proyecto: id, fases: p.fases, actual: p.faseActual, salto: salto).padding(.top, 34)
+                    ForEach(rondas.isEmpty ? [p] : rondas) { ronda in
+                        let r = ronda.id == id ? p : ronda
+                        let fases = Fases(proyecto: r.id, fases: r.fases, actual: r.faseActual, salto: salto)
+                        VStack(alignment: .leading, spacing: 16) {
+                            if r.grupo == nil {
+                                fases
+                            } else if r.estado == .terminado || r.estado == .cancelado {
+                                DisclosureGroup {
+                                    fases.padding(.top, 12)
+                                } label: {
+                                    Text("\(r.tituloRonda) · \(r.fases.count) fases").font(.headline)
+                                }.tint(Color.texto2).foregroundStyle(Color.texto)
+                            } else {
+                                Text(r.tituloRonda).font(.headline).foregroundStyle(Color.texto)
+                                fases
+                            }
+                        }.padding(.top, 34)
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 60)
@@ -71,7 +102,7 @@ struct PantallaProyecto: View {
     private func cabecera(_ p: Proyecto) -> some View {
         HStack(spacing: 14) {
             BotonVolver { cerrar() }
-            Text(p.titulo).font(.headline).foregroundStyle(Color.texto).lineLimit(1)
+            Text(p.nombre).font(.headline).foregroundStyle(Color.texto).lineLimit(1)
             Spacer(minLength: 8)
             FiguraProyecto(fases: p.fases, gruesa: true).frame(width: 46)
         }

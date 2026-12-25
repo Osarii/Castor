@@ -36,7 +36,7 @@ enum Bloqueada {
             guard UserDefaults.standard.string(forKey: claveIniciada) != marca(p) else { return }
             let avance = Avance(p, inicio: await inicio(p, conexion))
             await quitar() // La tarjeta de una pausa anterior ya no dice la verdad.
-            guard (try? Activity.request(attributes: AvanceAtributos(proyecto: p.id, titulo: String(p.titulo.prefix(120))), content: contenido(avance))) != nil else { return }
+            guard (try? Activity.request(attributes: AvanceAtributos(proyecto: p.id, titulo: String(p.nombre.prefix(120))), content: contenido(avance))) != nil else { return }
             UserDefaults.standard.set(marca(p), forKey: claveIniciada)
             ultima = .now
         }

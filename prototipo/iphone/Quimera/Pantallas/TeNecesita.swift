@@ -40,7 +40,7 @@ struct Pedido: View {
         VStack(alignment: .leading, spacing: 0) {
             FiguraProyecto(fases: proyecto.fases, fondo: .rojo, sobreRojo: true, entra: true).frame(maxWidth: 210)
             Spacer(minLength: 18)
-            Text(proyecto.titulo).font(.headline).foregroundStyle(Color.sobreRojo)
+            Text(proyecto.nombre).font(.headline).foregroundStyle(Color.sobreRojo)
             Text(proyecto.aviso?.titulo ?? "Te necesita").font(.system(size: 44, weight: .bold)).tracking(-1.2).foregroundStyle(Color.crema)
                 .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             Text(proyecto.aviso?.cuerpo ?? "").font(.title3).foregroundStyle(Color.sobreRojo).minimumScaleFactor(0.8).padding(.top, 12)

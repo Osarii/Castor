@@ -14,7 +14,7 @@ struct PantallaProyectos: View {
                     EstadoMac()
                 }
                 if let p = almacen.destacado {
-                    NavigationLink(value: Destino.proyecto(p.id)) { Portada(proyecto: p, entra: !almacen.armadas.contains(p.id)) }
+                    NavigationLink(value: Destino.proyecto(p.id)) { Portada(conjunto: p, entra: !almacen.armadas.contains(p.id)) }
                         .buttonStyle(Tocable())
                         .origen(p.id, en: salto)
                         .id(p.id)
@@ -22,9 +22,9 @@ struct PantallaProyectos: View {
                         .onAppear { almacen.armadas.insert(p.id) }
                         .padding(.top, 18)
                     if !almacen.pendientes.isEmpty { llamado.padding(.top, 28).transition(Asomar()) }
-                    let resto = almacen.proyectos.reversed().filter { $0.id != p.id && $0.estado != .atencion }
+                    let resto = almacen.conjuntos.reversed().filter { $0.id != p.id && $0.principal.estado != .atencion }
                     VStack(spacing: 0) {
-                        ForEach(resto) { q in NavigationLink(value: Destino.proyecto(q.id)) { Fila(proyecto: q) }.buttonStyle(Tocable()).origen(q.id, en: salto).transition(Asomar()) }
+                        ForEach(resto) { q in NavigationLink(value: Destino.proyecto(q.id)) { Fila(conjunto: q) }.buttonStyle(Tocable()).origen(q.id, en: salto).transition(Asomar()) }
                     }
                     .padding(.top, 18)
                 } else if almacen.cargado {
@@ -54,7 +54,7 @@ struct PantallaProyectos: View {
             HStack(spacing: 14) {
                 if let uno { FiguraProyecto(fases: uno.fases, fondo: .rojo, sobreRojo: true, gruesa: true).frame(width: 52) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(uno.map { "\($0.titulo) te necesita" } ?? "\(almacen.pendientes.count) proyectos te necesitan").font(.title3.bold()).foregroundStyle(Color.crema)
+                    Text(uno.map { "\($0.nombre) te necesita" } ?? "\(almacen.pendientes.count) avisos pendientes").font(.title3.bold()).foregroundStyle(Color.crema)
                     if let a = uno?.aviso { Text(a.titulo).font(.subheadline).foregroundStyle(Color.sobreRojo) }
                 }
                 .multilineTextAlignment(.leading)
@@ -82,40 +82,42 @@ private struct EstadoMac: View {
 }
 
 private struct Portada: View {
-    let proyecto: Proyecto
+    let conjunto: Conjunto
+    private var proyecto: Proyecto { conjunto.principal }
     let entra: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
                 FiguraProyecto(fases: proyecto.fases, viva: proyecto.estado == .trabajando, entra: entra)
                 VStack(spacing: 0) {
-                    Text("\(proyecto.posicion)").font(.system(size: 92, weight: .bold)).tracking(-3).foregroundStyle(Color.crema).contentTransition(.numericText())
-                    Text("de \(proyecto.fases.count)").font(.title3.weight(.medium)).foregroundStyle(Color.texto3)
+                    Text("\(conjunto.posicion)").font(.system(size: 92, weight: .bold)).tracking(-3).foregroundStyle(Color.crema).contentTransition(.numericText())
+                    Text("de \(conjunto.total)").font(.title3.weight(.medium)).foregroundStyle(Color.texto3)
                 }
             }
             .frame(maxWidth: 350)
             .frame(maxWidth: .infinity)
-            Text(proyecto.titulo).font(.system(size: 36, weight: .bold)).tracking(-0.8).foregroundStyle(Color.texto).padding(.top, 14)
+            Text(proyecto.nombre).font(.system(size: 36, weight: .bold)).tracking(-0.8).foregroundStyle(Color.texto).padding(.top, 14)
             Text(proyecto.estado == .trabajando ? [proyecto.agente, proyecto.resumen].compactMap(\.self).joined(separator: ". ") : proyecto.resumen)
                 .font(.body.weight(.medium)).foregroundStyle(proyecto.estado == .trabajando ? Color.verde : Color.texto2).lineLimit(3).contentTransition(.opacity)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(proyecto.titulo), fase \(proyecto.posicion) de \(proyecto.fases.count). \(proyecto.resumen)")
+        .accessibilityLabel("\(proyecto.nombre), fase \(conjunto.posicion) de \(conjunto.total). \(proyecto.resumen)")
     }
 }
 
 private struct Fila: View {
-    let proyecto: Proyecto
+    let conjunto: Conjunto
+    private var proyecto: Proyecto { conjunto.principal }
     var body: some View {
         HStack(spacing: 16) {
             FiguraProyecto(fases: proyecto.fases, gruesa: true).frame(width: 46)
             VStack(alignment: .leading, spacing: 1) {
-                Text(proyecto.titulo).font(.body.weight(.semibold)).foregroundStyle(Color.texto).lineLimit(1)
+                Text(proyecto.nombre).font(.body.weight(.semibold)).foregroundStyle(Color.texto).lineLimit(1)
                 Text(proyecto.resumen).font(.subheadline).foregroundStyle(Color.texto3).lineLimit(1).contentTransition(.opacity)
             }
             Spacer(minLength: 8)
-            Text("\(proyecto.posicion)/\(proyecto.fases.count)").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texto2).contentTransition(.numericText())
+            Text("\(conjunto.posicion)/\(conjunto.total)").font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texto2).contentTransition(.numericText())
         }
         .padding(.vertical, 11)
         .contentShape(.rect)

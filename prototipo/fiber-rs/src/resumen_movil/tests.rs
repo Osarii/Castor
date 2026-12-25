@@ -152,3 +152,33 @@ fn una_pregunta_llega_completa_y_solo_se_responde_la_vigente() {
     assert!(datos("fase-2", &mision).is_none());
     std::fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+fn rondas_por_carpeta() {
+    let d = dir();
+    let mut a = objetivo(&d, &[EstadoTarea::Pendiente, EstadoTarea::Pendiente]);
+    assert!(listar(&d, &|_| false).unwrap()[0].grupo.is_none());
+    let mut b = objetivo(&d, &[EstadoTarea::Pendiente]);
+    let lista = listar(&d, &|_| false).unwrap();
+    assert_eq!(lista[0].grupo.as_ref().unwrap().id, lista[1].grupo.as_ref().unwrap().id);
+    assert_eq!(detalle(&d, &a.id, false).unwrap().unwrap().proyecto.grupo,
+        lista.iter().find(|p| p.id == a.id).unwrap().grupo);
+    assert!(!serde_json::to_string(&lista).unwrap().contains(SECRETO));
+    a.creado_en = "2025".into();
+    b.creado_en = "2027".into();
+    b.tareas[0].entrada.variantes[0].manifiesto["project"]["repo"] = json!(format!(" {SECRETO}/\\ "));
+    let mut medio = b.clone();
+    medio.creado_en = "2026".into();
+    medio.cancelado = true;
+    let mut rondas = [b, medio, a];
+    let numeros = |os: &[Objetivo]| agrupar(os).into_iter().map(|g| g.map(|x| x.ronda)).collect::<Vec<_>>();
+    assert_eq!(numeros(&rondas), [Some(2), None, Some(1)]);
+    assert_eq!(agrupar(&rondas)[0].as_ref().unwrap().id, rondas[2].id);
+    for o in &mut rondas { o.cancelado = true; }
+    assert_eq!(numeros(&rondas), [Some(3), Some(2), Some(1)]);
+    rondas[0].tareas[0].entrada.variantes[0].manifiesto["project"]["repo"] = json!("otra");
+    assert_eq!(numeros(&rondas), [None, Some(2), Some(1)]);
+    rondas[2].tareas[1].entrada.variantes[0].manifiesto["project"]["repo"] = json!("otra");
+    assert_eq!(numeros(&rondas), [None, None, None]);
+    std::fs::remove_dir_all(d).unwrap();
+}
