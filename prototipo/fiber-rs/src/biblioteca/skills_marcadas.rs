@@ -71,3 +71,85 @@ pub(super) fn comando(data: &Path, accion: &str, datos: Value) -> Result<Value, 
         "siempre": leer(data, PROYECTO_EQUIPO)?,
     }))
 }
+
+/// Solo documentos de revisión. La selección de equipo incluye todas sus instalaciones.
+pub(crate) fn para_cierre(
+    datos: &Path,
+    proyecto: &str,
+) -> Result<Vec<(String, String, String)>, String> {
+    use super::{
+        aportes,
+        esquema::{RecomendacionSeguridad, TipoElemento},
+        instalacion::{leer_instalado, validar_proyecto_id},
+        instalacion_disco::leer_manifiesto,
+    };
+    let Some(data) = aportes::resolver_carpeta_biblioteca(datos) else {
+        return Ok(vec![]);
+    };
+    let proyecto = validar_proyecto_id(proyecto)?;
+    let marcadas = leer(&data, &proyecto)?;
+    let catalogo = super::cache::leer_catalogo(&data);
+    let mut salida = Vec::new();
+    for dueno in [PROYECTO_EQUIPO, proyecto.as_str()] {
+        let Some(m) = leer_manifiesto(&data, dueno)? else {
+            continue;
+        };
+        for el in m.elementos {
+            if el.tipo != TipoElemento::Skills
+                || (dueno != PROYECTO_EQUIPO && !marcadas.contains(&el.id))
+                || el
+                    .skillspector
+                    .as_ref()
+                    .is_some_and(|r| r.recommendation == RecomendacionSeguridad::DoNotInstall)
+                || catalogo
+                    .as_ref()
+                    .is_some_and(|c| super::seguridad_copias::instalada_bloqueada(&el, &c.catalogo))
+                || el.bytes_totales > 65536
+            {
+                continue;
+            }
+            let Ok(d) = leer_instalado(&data, dueno, &el.id) else {
+                continue;
+            };
+            if d.archivos.iter().any(|a| !a.integro) {
+                continue;
+            }
+            if let Some(a) = d
+                .archivos
+                .iter()
+                .find(|a| a.ruta_relativa.eq_ignore_ascii_case("SKILL.md"))
+            {
+                salida.push((
+                    el.name,
+                    el.description,
+                    aportes::sanear_frontmatter_restringido(&a.contenido).archivo_completo,
+                ));
+            }
+        }
+    }
+    let local = super::skills_locales_disco::entrega(&data, &proyecto)?;
+    for el in local.elementos.into_iter().filter(|e| e.integro) {
+        let prefijo = format!("biblioteca/skills/{}/", el.name);
+        if local
+            .archivos
+            .iter()
+            .filter(|a| a.ruta.starts_with(&prefijo))
+            .map(|a| a.contenido.len())
+            .sum::<usize>()
+            > 65536
+        {
+            continue;
+        }
+        let ruta = format!("{prefijo}SKILL.md");
+        if let Some(a) = local.archivos.iter().find(|a| a.ruta == ruta) {
+            let descripcion = a
+                .contenido
+                .lines()
+                .find_map(|l| l.strip_prefix("description: "))
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or_default();
+            salida.push((el.name, descripcion, a.contenido.clone()));
+        }
+    }
+    Ok(salida)
+}

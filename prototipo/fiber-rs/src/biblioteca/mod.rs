@@ -30,7 +30,7 @@ pub mod reforzado_tipos;
 pub mod skill_generada;
 mod skills_locales;
 mod skills_locales_disco;
-mod skills_marcadas;
+pub(crate) mod skills_marcadas;
 
 pub(crate) use skills_locales_disco::{CONSIGNA as CONSIGNA_SKILLS_LOCALES, ORIGEN_INDICE as ORIGEN_SKILLS_LOCALES};
 

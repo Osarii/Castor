@@ -1,5 +1,6 @@
 //! Cierre persistente de un objetivo integrado, fuera de su repositorio.
 mod contexto;
+mod auditoria;
 mod real;
 mod reparacion;
 pub use reparacion::agregar_reparacion;
@@ -48,6 +49,8 @@ pub struct CierreProyecto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminado_en: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auditoria_final: Option<auditoria::Resultado>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prueba_real: Option<real::Resultado>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_recorrido: Option<String>,
@@ -58,6 +61,8 @@ pub struct CierreProyecto {
     recibos: Vec<ReciboInvocacion>,
     uso_interrumpido: u64,
     mision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auditoria_en_curso: Option<(String,u64)>,
 }
 
 fn es_falso(valor: &bool) -> bool { !valor }
@@ -185,7 +190,7 @@ fn cambio_integrado(c: &CierreProyecto, o: &Objetivo) -> bool {
 pub fn pendiente(data: &Path, o: &Objetivo) -> bool {
     corresponde(o) && leer(data, &o.id).is_ok_and(|c| c.is_none_or(|c| {
         c.listo(ahora_secs()) || cambio_integrado(&c, o)
-            || (c.error_recorrido.is_some() && reparacion::puede_reparar(o))
+            || (c.error_recorrido.as_ref().is_some_and(|e| reparacion::admite(o, e)))
     }))
 }
 
@@ -197,6 +202,7 @@ pub fn rehacer(data: &Path, o: &Objetivo) -> Result<(), String> {
     if cierre.estado == EstadoCierre::Terminado && cierre.web && !cierre.humo_superado {
         // El guion anterior solo era informativo. Se conserva el consumo contabilizado.
         cierre = CierreProyecto {
+            auditoria_final: cierre.auditoria_final,
             recibos: cierre.recibos,
             uso_interrumpido: cierre.uso_interrumpido,
             ..Default::default()
@@ -207,7 +213,7 @@ pub fn rehacer(data: &Path, o: &Objetivo) -> Result<(), String> {
     cierre.estado = EstadoCierre::Pendiente;
     cierre.error = None;
     cierre.error_recorrido = None;
-    if cierre.prueba_real.take().is_some() {
+    if cierre.prueba_real.take().is_some() || cierre.auditoria_final.is_some() {
         cierre.resumen = None;
     }
     cierre.guardar(data, &o.id)
@@ -292,6 +298,7 @@ pub fn ejecutar(
         false,
         cancelar,
         real::lanzar,
+        &mut |p, r| auditoria::invocar(data, o, run, p, cancelar, r),
         |proyecto, prompt| redactar(data, o, run, proyecto, cancelar, prompt),
         tomar_recorrido,
     )
@@ -316,6 +323,7 @@ pub fn ejecutar_verificado(
         true,
         cancelar,
         real::lanzar,
+        &mut |p, r| auditoria::invocar(data, o, run, p, cancelar, r),
         |proyecto, prompt| redactar(data, o, run, proyecto, cancelar, prompt),
         tomar_recorrido,
     )
@@ -334,7 +342,7 @@ fn ejecutar_con(
     ) -> Result<Vec<ResultadoPaso>, String>,
 ) -> Result<(), String> {
     ejecutar_con_compuerta(
-        data, o, run, false, &AtomicBool::new(false), real::lanzar, redactar, tomar_recorrido,
+        data, o, run, false, &AtomicBool::new(false), real::lanzar, &mut |_,_| Err("Sin agente".into()), redactar, tomar_recorrido,
     )
 }
 
@@ -345,6 +353,7 @@ fn ejecutar_con_compuerta(
     exigir_humo: bool,
     cancelar: &AtomicBool,
     lanzar: real::Lanzar,
+    auditar: &mut auditoria::Invocar,
     redactar: impl FnOnce(&ProyectoCierre, &str) -> (Result<String, String>, Vec<ReciboInvocacion>),
     tomar_recorrido: impl FnOnce(
         &ProyectoCierre,
@@ -424,6 +433,7 @@ fn ejecutar_con_compuerta(
             }) {
                 return Err("El guion debe comprobar un resultado observable del flujo principal en su último paso.".into());
             }
+            cierre.mision = None;
             cierre.resumen = Some(markdown(o, &b));
             cierre.commit = Some(proyecto.commit.clone());
             cierre.repo = Some(proyecto.repo.clone());
@@ -434,41 +444,48 @@ fn ejecutar_con_compuerta(
                 proyecto.pasos_lectura()
             };
         }
-        cierre.estado = EstadoCierre::Recorrido;
-        cierre.total = cierre.guion.len();
-        cierre.paso = usize::from(cierre.total > 0);
-        let guion = cierre.guion.clone();
-        cierre.guardar(data, &o.id)?;
-        let resultados = tomar_recorrido(&proyecto, &guion, &mut |paso| {
-            cierre.paso = paso;
-            cierre.guardar(data, &o.id)
-        });
-        if exigir_humo && (proyecto.web || proyecto.api) {
-            let fallo = match &resultados {
-                Err(error) => Some(error.clone()),
-                Ok(pasos) if pasos.len() != guion.len() || pasos.is_empty() => {
-                    Some("El recorrido no aportó evidencia para todos los pasos.".into())
+        let reanudando = cierre.auditoria_en_curso.is_some()
+            || (cierre.estado == EstadoCierre::EsperaCuota && cierre.auditoria_final.is_some());
+        if !reanudando {
+            cierre.estado = EstadoCierre::Recorrido;
+            cierre.total = cierre.guion.len();
+            cierre.paso = usize::from(cierre.total > 0);
+            let guion = cierre.guion.clone();
+            cierre.guardar(data, &o.id)?;
+            let resultados = tomar_recorrido(&proyecto, &guion, &mut |paso| {
+                cierre.paso = paso;
+                cierre.guardar(data, &o.id)
+            });
+            if exigir_humo && (proyecto.web || proyecto.api) {
+                let fallo = match &resultados {
+                    Err(error) => Some(error.clone()),
+                    Ok(pasos) if pasos.len() != guion.len() || pasos.is_empty() => {
+                        Some("El recorrido no aportó evidencia para todos los pasos.".into())
+                    }
+                    Ok(pasos) => pasos.iter().find(|p| p.estado != recorrido::EstadoPaso::Funciono).map(|p| {
+                        format!("{} ({}). {}", p.titulo, p.ruta, p.error.as_deref().unwrap_or("El paso no se completó."))
+                    }),
+                };
+                if let Some(error) = fallo {
+                    let error = crate::secretos::redactar(&error);
+                    cierre.pasos = resultados.unwrap_or_default();
+                    if !error.starts_with(crate::arranque_proyecto::PREFIJO_SISTEMA)
+                        && !error.starts_with(crate::arranque_proyecto::PREFIJO_ENTORNO)
+                        && !error.contains("TERMINATION_UNCONFIRMED")
+                        && !error.contains("CANCELLED")
+                    {
+                        cierre.error_recorrido = Some(error.clone());
+                    }
+                    return Err(error);
                 }
-                Ok(pasos) => pasos.iter().find(|p| p.estado != recorrido::EstadoPaso::Funciono).map(|p| {
-                    format!("{} ({}). {}", p.titulo, p.ruta, p.error.as_deref().unwrap_or("El paso no se completó."))
-                }),
-            };
-            if let Some(error) = fallo {
-                let error = crate::secretos::redactar(&error);
-                cierre.pasos = resultados.unwrap_or_default();
-                if !error.starts_with(crate::arranque_proyecto::PREFIJO_SISTEMA)
-                    && !error.starts_with(crate::arranque_proyecto::PREFIJO_ENTORNO)
-                    && !error.contains("TERMINATION_UNCONFIRMED")
-                    && !error.contains("CANCELLED")
-                {
-                    cierre.error_recorrido = Some(error.clone());
-                }
-                return Err(error);
             }
+            cierre.pasos = resultados?;
+            cierre.error_recorrido = None;
+            cierre.humo_superado = exigir_humo && (proyecto.web || proyecto.api);
         }
-        cierre.pasos = resultados?;
-        cierre.error_recorrido = None;
-        cierre.humo_superado = exigir_humo && (proyecto.web || proyecto.api);
+        if !auditoria::ejecutar(&mut cierre, data, o, &proyecto, run, cancelar, auditar)? {
+            return Ok(());
+        }
         let uso = proyecto.uso(data, o, &cierre.recibos, cierre.invocaciones());
         if let Some(resumen) = &mut cierre.resumen {
             if cierre.humo_superado {

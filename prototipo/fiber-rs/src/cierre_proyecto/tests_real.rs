@@ -67,6 +67,7 @@ fn prueba_real_sin_sesion() {
                 stderr: String::new(),
             })
         },
+        &mut |_,_| Err("Sin agente".into()),
         |_, _| (Err("Sin sesión".into()), vec![]),
         |_, _, _| panic!(),
     )

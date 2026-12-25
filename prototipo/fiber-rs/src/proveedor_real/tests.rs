@@ -658,3 +658,57 @@ mod fase_node_e2e;
         assert_eq!(res.verdict, VeredictoAuditoria::Pass);
         let _ = fs::remove_dir_all(dir);
     }
+
+
+#[test]
+fn auditor_final_hereda_modelo_y_solo_lee_la_copia_y_las_skills_externas() {
+    struct AuditorFinal(PathBuf);
+    impl Aislamiento for AuditorFinal {
+        fn nombre(&self) -> &'static str {
+            "auditor-final"
+        }
+        fn ejecutar(&self, sol: &SolicitudAislada) -> Result<SalidaAislada, String> {
+            assert!(sol.permitir_red);
+            assert_eq!(sol.modo, ModoAislamiento::ContenedorEstricto);
+            assert!(sol.programa.ends_with("fake-claude"));
+            assert!(sol.lectura_rx.contains(&self.0));
+            assert!(sol.lectura_rx.contains(&sol.cwd));
+            assert!(
+                !sol.escritura_rw
+                    .iter()
+                    .any(|d| sol.cwd.starts_with(d) || self.0.starts_with(d))
+            );
+            assert!(sol.denegadas.contains(&PathBuf::from("/origen")));
+            assert!(sol.args.iter().any(|a| a == "modelo-configurado"));
+            assert!(sol.args.iter().any(|a| a == "high"));
+            Ok(SalidaAislada{exit_code:0,stdout:serde_json::json!({"type":"result","result":"respuesta","usage":{"input_tokens":19,"output_tokens":8}}).to_string(),stderr:String::new()})
+        }
+    }
+    let (cfg, base, repo) = cfg_con_repo();
+    let dir = repo.with_extension("skills");
+    fs::create_dir(&dir).unwrap();
+    let mut m = manifiesto_prueba(base);
+    m.auditor = Some("claude".into());
+    m.auditor_config = Some(ConfigModelo {
+        modelo: Some("modelo-configurado".into()),
+        esfuerzo: Some("high".into()),
+    });
+    let proveedor = ProveedorMisionReal::nuevo(
+        cfg,
+        Arc::new(AuditorFinal(dir.clone())),
+        vec![],
+        false,
+        Arc::new(AtomicBool::new(false)),
+    );
+    assert_eq!(
+        proveedor
+            .auditar_cierre("auditar", &m, &dir, Path::new("/origen"))
+            .unwrap(),
+        "respuesta"
+    );
+    let recibos = proveedor.recibos();
+    assert_eq!(recibos.len(), 1);
+    assert_eq!(recibos[0].uso.as_ref().unwrap().entrada, Some(19));
+    fs::remove_dir_all(repo).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

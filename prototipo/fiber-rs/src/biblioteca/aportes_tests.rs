@@ -824,3 +824,31 @@ fn una_skill_instalada_solo_llega_si_el_proyecto_la_marca_o_es_de_siempre() {
     marcar(&dir, equipo, true);
     assert_eq!(skills("proy-otro"), 2);
 }
+
+#[test]
+fn solo_el_cierre_recibe_las_skills_del_equipo_sin_marcar_y_filtra_bloqueadas() {
+    let dir = temporal("auditoria-final");
+    let equipo = super::instalacion_tipos::PROYECTO_EQUIPO;
+    instalar_paquete_prueba(&dir, equipo);
+    marcar(&dir, equipo, false);
+    let indice = super::skills_marcadas::para_cierre(&dir, "prueba").unwrap();
+    assert_eq!(indice.len(), 1);
+    assert_eq!(indice[0].0, "Experto Rust");
+    assert!(indice[0].2.contains("tipos estrictos"));
+    assert!(!indice[0].2.contains("borrowing"));
+    let entrega = preparar_entrega_proyecto(&dir, "prueba").unwrap();
+    assert!(
+        !entrega
+            .archivos
+            .iter()
+            .any(|a| a.ruta.starts_with("biblioteca/skills/"))
+    );
+    let valor = json!({"skills":[{"name":"Experto Rust","path":"development/rust-expert","category":"development","description":"Rust","skillspector":{"recommendation":"DO_NOT_INSTALL","score":5,"severity":"CRITICAL","issueCount":1}}]});
+    let catalogo = parsear_catalogo(&serde_json::to_vec(&valor).unwrap()).unwrap();
+    super::cache::guardar_catalogo(&dir, "local", 5, &catalogo).unwrap();
+    assert!(
+        super::skills_marcadas::para_cierre(&dir, "prueba")
+            .unwrap()
+            .is_empty()
+    );
+}

@@ -97,6 +97,38 @@ impl ProveedorMisionReal {
         serde_json::from_str(&texto_final(agente, &salida.stdout)).map_err(|e| format!("JSON del destrabador inválido: {e}"))
     }
 
+    pub(crate) fn auditar_cierre(
+        &self,
+        prompt: &str,
+        m: &ManifiestoMision,
+        skills: &Path,
+        origen: &Path,
+    ) -> Result<String, String> {
+        self.verificar_no_cancelado()?;
+        let agente = m.agente_auditor();
+        let mut sol = construir_solicitud_rol(&self.config, agente, RolAgente::Revision, prompt)?;
+        sol.lectura_rx.push(skills.to_owned());
+        sol.denegadas.push(origen.to_owned());
+        sol.escritura_rw
+            .retain(|r| !sol.cwd.starts_with(r) && !skills.starts_with(r));
+        if let Some(modelo) = m.modelo_auditoria() {
+            aplicar_modelo(&mut sol, agente, &modelo);
+        }
+        sol.timeout_ms = self.timeout_ms;
+        let salida = self.ejecutar_agente(&mut sol, agente, "cierre")?;
+        let terminal = evento_terminal::analizar(agente, &salida);
+        if !terminal.es_exito() {
+            return Err(error_de_salida_terminal(
+                "AUDITOR",
+                salida.exit_code,
+                &terminal,
+                &salida.stdout,
+                &salida.stderr,
+            ));
+        }
+        Ok(texto_final(agente, &salida.stdout))
+    }
+
     pub(crate) fn redactar_cierre(&self, prompt: &str, modelo: Option<crate::mission::ConfigModelo>) -> Result<String, String> {
         let mut sol = crate::agents::construir_solicitud_rol(&self.config, "claude", crate::agents::RolAgente::Revision, prompt)?;
         // El contexto ya está en la solicitud. El agente no necesita herramientas ni acceder al repo.
