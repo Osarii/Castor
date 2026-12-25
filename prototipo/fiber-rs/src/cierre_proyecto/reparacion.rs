@@ -26,6 +26,8 @@ pub(super) fn puede_reparar(o: &Objetivo) -> bool {
 
 /// Añade una fase con el alcance ya autorizado y las mismas garantías de despacho e integración.
 pub fn agregar_reparacion(o: &mut Objetivo, commit: &str, error: &str) -> Result<bool, String> {
+    let real = error.starts_with(super::real::PREFIJO);
+    if real && super::real::intentos(o) >= 2 { return Ok(false); }
     if !super::corresponde(o) || !puede_reparar(o) {
         return Ok(false);
     }
@@ -79,13 +81,15 @@ pub fn agregar_reparacion(o: &mut Objetivo, commit: &str, error: &str) -> Result
     } else {
         alcance.into_iter().collect()
     };
-    let detalle = format!(
+    let detalle = if real {
+        format!("{} Corrige el procesamiento con datos reales sin relajar las métricas ni alterar los datos originales.", crate::secretos::redactar(error))
+    } else { format!(
         "El recorrido real falló sobre {commit}. Corrige la causa y comprueba el flujo principal con frontend, backend y servicios reales en localhost. Usa datos temporales. Documenta el comando de arranque real en README.md. Si el pedido permite SQLite, elimina los servicios globales evitables. Si una dependencia del sistema es indispensable, registra el programa, el servicio y el comando exacto en quimera.arranque.json. Error observado: {}",
         crate::secretos::redactar(error)
             .chars()
             .take(3800)
             .collect::<String>()
-    );
+    ) };
     let id = format!(
         "{PREFIJO}{}",
         o.tareas

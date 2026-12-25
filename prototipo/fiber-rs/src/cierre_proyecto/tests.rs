@@ -289,7 +289,7 @@ fn el_backend_que_falla_impide_el_cierre_y_origina_una_fase_de_arreglo() {
         {"id":"desarrollo", "agent":"codex", "write_scope":["index.html"]}
     ]);
     ejecutar_con_compuerta(
-        &temp.0, &o, "humo", true,
+        &temp.0, &o, "humo", true, &AtomicBool::new(false), real::lanzar,
         |_, _| (Ok(borrador_humo()), vec![]),
         |_, _, _| Err("El backend salió con código 1. RuntimeError: falta DATABASE_URL.".into()),
     ).unwrap();
@@ -318,7 +318,7 @@ fn el_servicio_que_requiere_instalacion_bloquea_y_explica_como_continuar() {
         "servicio":"PostgreSQL","comando":"brew install postgresql@16"}]}
     "#).unwrap();
     ejecutar_con_compuerta(
-        &temp.0, &o, "humo", true,
+        &temp.0, &o, "humo", true, &AtomicBool::new(false), real::lanzar,
         |_, _| (Ok(borrador_humo()), vec![]),
         |_, _, _| crate::arranque_proyecto::con_app(&entorno, &AtomicBool::new(false), 8000, |_, _| {
             panic!("No debe arrancar sin el requisito del sistema")
@@ -340,7 +340,7 @@ fn el_recorrido_fallido_se_repite_tras_integrar_una_reparacion() {
     o.tareas[0].entrada.variantes[0].manifiesto["assignments"] = json!([
         {"id":"desarrollo", "agent":"codex", "write_scope":["index.html"]}
     ]);
-    ejecutar_con_compuerta(&temp.0, &o, "fallo", true,
+    ejecutar_con_compuerta(&temp.0, &o, "fallo", true, &AtomicBool::new(false), real::lanzar,
         |_, _| (Ok(borrador_humo()), vec![]),
         |_, pasos, progreso| recorrido::ejecutar(pasos, progreso, |_, _| Err("HTTP 500".into())),
     ).unwrap();
@@ -353,7 +353,7 @@ fn el_recorrido_fallido_se_repite_tras_integrar_una_reparacion() {
     o.tareas[1].estado = EstadoTarea::Verificada;
     o.tareas[1].integrada_en = Some(nuevo.clone());
     assert!(pendiente(&temp.0, &o));
-    ejecutar_con_compuerta(&temp.0, &o, "repetido", true,
+    ejecutar_con_compuerta(&temp.0, &o, "repetido", true, &AtomicBool::new(false), real::lanzar,
         |p, _| {
             assert_eq!(p.commit, nuevo);
             let mut b: serde_json::Value = serde_json::from_str(&borrador_humo()).unwrap();
@@ -385,3 +385,6 @@ fn permite_verificar_un_cierre_web_anterior_a_la_compuerta() {
     assert!(anterior.terminado_en.is_none());
     assert!(pendiente(&temp.0, &o));
 }
+
+#[path = "tests_real.rs"]
+mod pruebas_reales;

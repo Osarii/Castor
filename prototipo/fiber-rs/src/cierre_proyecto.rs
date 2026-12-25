@@ -1,5 +1,6 @@
 //! Cierre persistente de un objetivo integrado, fuera de su repositorio.
 mod contexto;
+mod real;
 mod reparacion;
 pub use reparacion::agregar_reparacion;
 pub mod recorrido;
@@ -46,6 +47,8 @@ pub struct CierreProyecto {
     pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminado_en: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prueba_real: Option<real::Resultado>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_recorrido: Option<String>,
     #[serde(default, skip_serializing_if = "es_falso")]
@@ -204,6 +207,9 @@ pub fn rehacer(data: &Path, o: &Objetivo) -> Result<(), String> {
     cierre.estado = EstadoCierre::Pendiente;
     cierre.error = None;
     cierre.error_recorrido = None;
+    if cierre.prueba_real.take().is_some() {
+        cierre.resumen = None;
+    }
     cierre.guardar(data, &o.id)
 }
 
@@ -222,7 +228,7 @@ fn validar(texto: &str, total: usize, web: bool) -> Result<Borrador, String> {
     if texto.len() > 30_000 {
         return Err("La respuesta del cierre supera 30 KB.".into());
     }
-    let b: Borrador = serde_json::from_str(texto)
+    let b: Borrador = crate::proveedor_real::evento_terminal::extraer_json(texto)
         .map_err(|e| format!("El cierre no devolvió un guion válido: {e}"))?;
     if !(2..=4).contains(&b.construido.len())
         || b.fases.len() != total
@@ -279,10 +285,13 @@ pub fn ejecutar(
         &mut dyn FnMut(usize) -> Result<(), String>,
     ) -> Result<Vec<ResultadoPaso>, String>,
 ) -> Result<(), String> {
-    ejecutar_con(
+    ejecutar_con_compuerta(
         data,
         o,
         run,
+        false,
+        cancelar,
+        real::lanzar,
         |proyecto, prompt| redactar(data, o, run, proyecto, cancelar, prompt),
         tomar_recorrido,
     )
@@ -305,11 +314,14 @@ pub fn ejecutar_verificado(
         o,
         run,
         true,
+        cancelar,
+        real::lanzar,
         |proyecto, prompt| redactar(data, o, run, proyecto, cancelar, prompt),
         tomar_recorrido,
     )
 }
 
+#[cfg(test)]
 fn ejecutar_con(
     data: &Path,
     o: &Objetivo,
@@ -321,7 +333,9 @@ fn ejecutar_con(
         &mut dyn FnMut(usize) -> Result<(), String>,
     ) -> Result<Vec<ResultadoPaso>, String>,
 ) -> Result<(), String> {
-    ejecutar_con_compuerta(data, o, run, false, redactar, tomar_recorrido)
+    ejecutar_con_compuerta(
+        data, o, run, false, &AtomicBool::new(false), real::lanzar, redactar, tomar_recorrido,
+    )
 }
 
 fn ejecutar_con_compuerta(
@@ -329,6 +343,8 @@ fn ejecutar_con_compuerta(
     o: &Objetivo,
     run: &str,
     exigir_humo: bool,
+    cancelar: &AtomicBool,
+    lanzar: real::Lanzar,
     redactar: impl FnOnce(&ProyectoCierre, &str) -> (Result<String, String>, Vec<ReciboInvocacion>),
     tomar_recorrido: impl FnOnce(
         &ProyectoCierre,
@@ -359,6 +375,29 @@ fn ejecutar_con_compuerta(
         cierre.fallo("Se interrumpió la preparación del resumen.".into(), ahora);
         return cierre.guardar(data, &o.id);
     }
+    let proyecto = match ProyectoCierre::nuevo(o, cierre.commit.as_deref()) {
+        Ok(p) => p,
+        Err(e) => {
+            cierre.fallo(e, ahora);
+            return cierre.guardar(data, &o.id);
+        }
+    };
+    if cierre.prueba_real.is_none() {
+        cierre.prueba_real = real::medir(lanzar, data, &proyecto, cancelar)?;
+        if let Some(r) = &cierre.prueba_real {
+            cierre.commit = Some(proyecto.commit.clone());
+            cierre.repo = Some(proyecto.repo.clone());
+            if let Some(error) = &r.error {
+                cierre.resumen = Some(r.tabla());
+                if r.regresion && real::intentos(o) < 2 {
+                    cierre.error_recorrido = Some(error.clone());
+                }
+                cierre.estado = EstadoCierre::Fallido;
+                cierre.error = Some(error.clone());
+                return cierre.guardar(data, &o.id);
+            }
+        }
+    }
     let resultado = (|| {
         if cierre.resumen.is_none() {
             let usado = o
@@ -374,7 +413,7 @@ fn ejecutar_con_compuerta(
             cierre.mision = Some(run.into());
             cierre.guardar(data, &o.id)?;
         }
-        let proyecto = ProyectoCierre::nuevo(o, cierre.commit.as_deref())?;
+
         if cierre.resumen.is_none() {
             let prompt = proyecto.prompt(data, o)?;
             let (respuesta, recibos) = redactar(&proyecto, &prompt);
@@ -438,6 +477,9 @@ fn ejecutar_con_compuerta(
                     cierre.pasos.len()
                 ));
             }
+            if cierre.prueba_real.is_none() && !proyecto.web && !proyecto.api {
+                resumen.push_str("\n\nNo hay una prueba con datos reales configurada.");
+            }
             resumen.push_str(&uso);
         }
         cierre.estado = EstadoCierre::Terminado;
@@ -447,6 +489,15 @@ fn ejecutar_con_compuerta(
     cierre.mision = None;
     if let Err(error) = resultado {
         cierre.fallo(error, ahora_secs());
+    }
+    if matches!(cierre.estado, EstadoCierre::Terminado | EstadoCierre::Fallido) {
+        if let Some(r) = &cierre.prueba_real {
+            let tabla = r.tabla();
+            let resumen = cierre.resumen.get_or_insert_with(String::new);
+            if !resumen.ends_with(&tabla) {
+                resumen.push_str(&tabla);
+            }
+        }
     }
     cierre.guardar(data, &o.id)
 }

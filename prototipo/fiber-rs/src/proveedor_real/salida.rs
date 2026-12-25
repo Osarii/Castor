@@ -1,50 +1,6 @@
 use super::*;
 
-pub(super) fn extraer_json<T: serde::de::DeserializeOwned>(texto: &str) -> Result<T, serde_json::Error> {
-    let limpio = texto.trim();
-    if let Ok(valor) = serde_json::from_str(limpio) {
-        return Ok(valor);
-    }
-    if let Some(cuerpo) = limpio.strip_prefix("```") {
-        if let Some((_, resto)) = cuerpo.split_once('\n') {
-            if let Some(json) = resto.trim_end().strip_suffix("```") {
-                if let Ok(valor) = serde_json::from_str(json.trim()) {
-                    return Ok(valor);
-                }
-            }
-        }
-    }
-    // Con prosa o varios objetos JSON, se toma el último objeto JSON válido del mensaje final.
-    let mut ultimo_ok = None;
-    let mut ultimo_error = None;
-    for objeto in super::evento_terminal::extraer_objetos_json(limpio) {
-        match serde_json::from_value(objeto) {
-            Ok(v) => ultimo_ok = Some(v),
-            Err(e) => ultimo_error = Some(e),
-        }
-    }
-    if let Some(v) = ultimo_ok {
-        return Ok(v);
-    }
-    for (inicio, _) in limpio.match_indices('{') {
-        let mut stream = serde_json::Deserializer::from_str(&limpio[inicio..]).into_iter::<Value>();
-        if let Some(Ok(valor)) = stream.next() {
-            if valor.is_object() {
-                match serde_json::from_value(valor) {
-                    Ok(v) => ultimo_ok = Some(v),
-                    Err(e) => ultimo_error = Some(e),
-                }
-            }
-        }
-    }
-    if let Some(v) = ultimo_ok {
-        return Ok(v);
-    }
-    if let Some(e) = ultimo_error {
-        return Err(e);
-    }
-    serde_json::from_str(limpio)
-}
+pub(super) use super::evento_terminal::extraer_json;
 
 /// Todos los textos de los eventos JSONL, en orden.
 pub(super) fn textos_jsonl(stdout: &str) -> impl DoubleEndedIterator<Item = String> + '_ {
