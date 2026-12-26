@@ -15,7 +15,7 @@ struct CodigoMac: Equatable {
     }
 
     /// Un QR ajeno no puede llevar la app a otro servidor: solo se aceptan direcciones de Tailscale (100.64.0.0/10).
-    private static func esPrivada(_ destino: Substring) -> Bool {
+    static func esPrivada(_ destino: Substring) -> Bool {
         let hp = destino.split(separator: ":", omittingEmptySubsequences: false)
         guard hp.count == 2, let puerto = UInt16(hp[1]), puerto > 0 else { return false }
         let o = hp[0].split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
@@ -63,6 +63,19 @@ struct Cliente: Sendable {
 
     static func vincular(_ codigo: CodigoMac, nombre: String) async throws -> Vinculo {
         try await pedir(codigo.direccion, "/v1/vincular", metodo: "POST", cuerpo: ["codigo": codigo.codigo, "nombre": nombre])
+    }
+
+    static func vincularCuenta(direccion: String, tokenSupabase: String, nombre: String) async throws -> Conexion {
+        guard AccesoGithub.esDireccionSegura(direccion) else {
+            throw Falla.mensaje("Encontré tu Mac, pero no llego a ella. Activá Tailscale en los dos.")
+        }
+        struct Respuesta: Decodable { let token: String; let equipo: String }
+        do {
+            let r: Respuesta = try await pedir(direccion, "/v1/vincular-cuenta", metodo: "POST", cuerpo: ["token": tokenSupabase, "nombre": nombre])
+            return Conexion(direccion: direccion, token: r.token, equipo: r.equipo)
+        } catch Falla.sinConexion {
+            throw Falla.mensaje("Encontré tu Mac, pero no llego a ella. Activá Tailscale en los dos.")
+        }
     }
 
     let conexion: Conexion

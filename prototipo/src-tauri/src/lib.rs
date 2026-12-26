@@ -207,6 +207,8 @@ pub fn run() {
             movil::telefono_olvidar_codigo,
             movil::telefono_responder,
             movil::telefono_quitar,
+            movil::telefono_acceso_github,
+            movil::telefono_cuenta_configurar,
             automatizaciones::automatizaciones_listar,
             automatizaciones::automatizaciones_guardar,
             automatizaciones::automatizaciones_borrar,

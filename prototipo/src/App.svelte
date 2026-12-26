@@ -7,6 +7,7 @@
   import { trabajos, avisos, dispositivos, detenerRealtimeAvisos, tema, cambiarTema, cargarProyectos, cargarReuniones, cargarTareas, retroceder, irSeccion } from '$lib/estado';
   import { supabase } from '$lib/supabase';
   import { authFde, iniciarAuthEscritorio, actualizarCorreoEscritorio, invalidarSesionEscritorio } from '$lib/estado/authEscritorio.svelte';
+  import { presenciaMovil } from '$lib/servicios/presenciaMovil';
   import AvisoCorreo from '$lib/modulos/ajustes/AvisoCorreo.svelte';
   import { datosCorreo } from '$lib/estado/correo';
   import LoginFdeEscritorio from '$lib/modulos/trabajos/LoginFdeEscritorio.svelte';
@@ -164,6 +165,7 @@
     void iniciarAuthEscritorio();
     const suscripcion = supabase?.auth.onAuthStateChange((evento, sesion) => {
       if (evento === 'SIGNED_OUT') invalidarSesionEscritorio();
+      else if (sesion?.user.id) void presenciaMovil.sincronizar(sesion.user.id);
       if (sesion && sesion.user.id === authFde.usuario?.id && authFde.usuario) Object.assign(authFde.usuario, datosCorreo(sesion.user));
     }).data.subscription;
     return () => { atajo?.(); cancelarTema(); window.removeEventListener('storage', ajuste); suscripcion?.unsubscribe(); window.removeEventListener('focus', alVolver); document.removeEventListener('visibilitychange', actualizarVisibilidad); document.documentElement.removeAttribute('data-oculta'); };

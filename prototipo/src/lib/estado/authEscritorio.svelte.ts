@@ -1,6 +1,7 @@
 // Estado de sesión real del FDE en escritorio y vinculación QR real con Supabase.
 import { datosCorreo, errorCorreo, urlConfirmacionCorreo, type DatosCorreo } from './correo';
 import { iniciarGithub } from '$lib/servicios/githubEscritorio';
+import { presenciaMovil } from '$lib/servicios/presenciaMovil';
 import {
   consultarCodigoVinculacionUsado,
   guardarCodigoVinculacion,
@@ -144,6 +145,7 @@ export function invalidarSesionEscritorio() {
   authFde.segundosRestantes = 0;
   authFde.recienVinculado = false;
   authFde.dispositivosReales = [];
+  void presenciaMovil.sincronizar(null);
 }
 
 export async function iniciarAuthEscritorio() {
@@ -164,6 +166,7 @@ export async function iniciarAuthEscritorio() {
     const u = await servicioActual.obtenerSesionFde();
     if (revision !== revisionAuth) return;
     authFde.usuario = u;
+    void presenciaMovil.sincronizar(u?.id ?? null);
     authFde.dispositivosReales = [];
     if (u?.esFde) {
       const dispositivos = await servicioActual.listarDispositivos(u.id);
@@ -192,6 +195,7 @@ export async function entrarConGithub(): Promise<boolean> {
     if (revision !== revisionAuth) return false;
     if (!usuario) throw new Error('No se recibió una sesión. Inicia un nuevo intento.');
     authFde.usuario = usuario;
+    void presenciaMovil.sincronizar(usuario.id);
     if (usuario.esFde) {
       // Un fallo de dispositivos no invalida una sesión correcta.
       try {
@@ -296,10 +300,14 @@ export async function cerrarSesionEscritorio() {
   authFde.cerrandoSesion = true;
   authFde.error = null;
   try {
+    await presenciaMovil.limpiarAntesDeSalir();
     await servicioActual.cerrarSesion();
     if (usuario === authFde.usuario) invalidarSesionEscritorio();
   } catch {
-    if (usuario === authFde.usuario) authFde.error = 'No se pudo cerrar la sesión. Reintenta.';
+    if (usuario === authFde.usuario) {
+      authFde.error = 'No se pudo cerrar la sesión. Reintenta.';
+      if (usuario) void presenciaMovil.sincronizar(usuario.id);
+    }
   } finally {
     authFde.cerrandoSesion = false;
   }

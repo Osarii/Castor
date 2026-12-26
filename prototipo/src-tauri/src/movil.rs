@@ -168,6 +168,16 @@ pub fn iniciar(app: &AppHandle) {
         Puerta::nueva(&data.join("telefonos.json"), &nombre_equipo(), Arc::new(MotorQuimera(app.clone())))
     });
     if let Ok(p) = &puerta {
+        let emisor = app.clone();
+        p.al_vincular_github(Arc::new(move |nombre| {
+            use tauri_plugin_notification::NotificationExt;
+            let _ = emisor
+                .notification()
+                .builder()
+                .title("Quimera")
+                .body(format!("«{nombre}» entró con GitHub"))
+                .show();
+        }));
         if !crate::prueba_ui::activa() { tauri::async_runtime::spawn(p.clone().mantener()); }
         // La copia de prueba nunca escucha en Tailscale. Ver docs/tester-codex.md.
         #[cfg(debug_assertions)]
@@ -198,6 +208,30 @@ pub fn telefono_responder(movil: State<'_, Movil>, id: String, aprobar: bool) ->
 
 #[tauri::command]
 pub fn telefono_quitar(movil: State<'_, Movil>, id: String) -> Result<(), String> { movil.puerta()?.quitar(&id) }
+
+#[tauri::command]
+pub fn telefono_acceso_github(movil: State<'_, Movil>, activo: bool) -> Result<(), String> {
+    if crate::prueba_ui::activa() { return Ok(()); }
+    movil.puerta()?.configurar_acceso_github(activo)
+}
+
+#[tauri::command]
+pub fn telefono_cuenta_configurar(
+    movil: State<'_, Movil>,
+    usuario_id: Option<String>,
+    supabase_url: Option<String>,
+    supabase_anon_key: Option<String>,
+) -> Result<(), String> {
+    if crate::prueba_ui::activa() { return Ok(()); }
+    let sesion = match (usuario_id, supabase_url, supabase_anon_key) {
+        (Some(uid), Some(url), Some(key)) if !uid.is_empty() && !url.is_empty() && !key.is_empty() => {
+            Some(movil_rs::SesionCuenta { usuario_id: uid, supabase_url: url, supabase_anon_key: key })
+        }
+        _ => None,
+    };
+    movil.puerta()?.configurar_cuenta(sesion);
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {

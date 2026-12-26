@@ -94,6 +94,72 @@ pub struct EstadoPuerta {
     pub segundos_codigo: Option<u64>,
     pub solicitud: Option<SolicitudVisible>,
     pub telefonos: Vec<TelefonoVisible>,
+    pub acceso_github: bool,
+    pub equipo: String,
+}
+
+/// Datos de la sesión actual de Supabase en la Mac para aceptar teléfonos de la misma cuenta.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SesionCuenta {
+    pub usuario_id: String,
+    pub supabase_url: String,
+    pub supabase_anon_key: String,
+}
+
+fn ruta_acceso_github(registro: &Path) -> std::path::PathBuf {
+    registro.with_file_name("acceso_github.json")
+}
+
+/// Si el archivo no existe, el acceso queda encendido. Si está dañado o no se puede leer, queda apagado.
+fn leer_acceso_github(ruta: &Path) -> bool {
+    match std::fs::read(ruta) {
+        Ok(b) => serde_json::from_slice::<Value>(&b)
+            .ok()
+            .and_then(|v| v.get("activo").and_then(Value::as_bool))
+            .unwrap_or(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => false,
+    }
+}
+
+fn guardar_acceso_github(ruta: &Path, activo: bool) -> Result<(), String> {
+    let fallo = |e: std::io::Error| format!("No se pudo guardar la configuración de GitHub: {e}");
+    if let Some(d) = ruta.parent() { std::fs::create_dir_all(d).map_err(fallo)?; }
+    let temporal = ruta.with_extension("tmp");
+    let mut opciones = std::fs::OpenOptions::new();
+    opciones.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opciones, 0o600);
+    let mut archivo = opciones.open(&temporal).map_err(fallo)?;
+    let cuerpo = serde_json::to_vec(&json!({ "activo": activo })).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut archivo, &cuerpo).map_err(fallo)?;
+    archivo.sync_all().map_err(fallo)?;
+    std::fs::rename(temporal, ruta).map_err(fallo)
+}
+
+struct ConfigCuenta {
+    acceso_github: bool,
+    ruta_acceso: std::path::PathBuf,
+    sesion: Option<SesionCuenta>,
+    intentos: Vec<std::time::Instant>,
+    al_vincular: Option<Arc<dyn Fn(String) + Send + Sync>>,
+}
+
+impl ConfigCuenta {
+    fn abrir(ruta_acceso: std::path::PathBuf) -> Self {
+        let acceso_github = leer_acceso_github(&ruta_acceso);
+        Self { acceso_github, ruta_acceso, sesion: None, intentos: vec![], al_vincular: None }
+    }
+
+    fn permite_vincular(&self) -> bool { self.acceso_github && self.sesion.is_some() }
+
+    fn registrar_intento(&mut self) -> bool {
+        let ahora = std::time::Instant::now();
+        self.intentos.retain(|t| ahora.duration_since(*t) < Duration::from_secs(60));
+        if self.intentos.len() >= 5 { return false; }
+        self.intentos.push(ahora);
+        true
+    }
 }
 
 #[derive(Default)]
@@ -104,6 +170,8 @@ pub struct Puerta {
     equipo: Arc<str>,
     dispositivos: Arc<Mutex<Dispositivos>>,
     escucha: Arc<Mutex<Escucha>>,
+    cuenta: Arc<Mutex<ConfigCuenta>>,
+    turno_cuenta: Arc<tokio::sync::Semaphore>,
     motor: Arc<dyn Motor>,
     aviso: Arc<tokio::sync::Notify>,
 }
@@ -116,9 +184,35 @@ impl Puerta {
             equipo: equipo.into(),
             dispositivos: Arc::new(Mutex::new(Dispositivos::abrir(registro)?)),
             escucha: Arc::default(),
+            cuenta: Arc::new(Mutex::new(ConfigCuenta::abrir(ruta_acceso_github(registro)))),
+            turno_cuenta: Arc::new(tokio::sync::Semaphore::new(1)),
             motor,
             aviso: Arc::default(),
         })
+    }
+
+    pub fn configurar_cuenta(&self, sesion: Option<SesionCuenta>) {
+        tomar(&self.cuenta).sesion = sesion;
+        self.aviso.notify_one();
+    }
+
+    pub fn configurar_acceso_github(&self, activo: bool) -> Result<(), String> {
+        let mut cfg = tomar(&self.cuenta);
+        let guardado = guardar_acceso_github(&cfg.ruta_acceso, activo);
+        if !activo || guardado.is_ok() {
+            cfg.acceso_github = activo;
+        }
+        drop(cfg);
+        self.aviso.notify_one();
+        guardado
+    }
+
+    pub fn al_vincular_github(&self, f: Arc<dyn Fn(String) + Send + Sync>) {
+        tomar(&self.cuenta).al_vincular = Some(f);
+    }
+
+    pub fn necesita_puerta(&self) -> bool {
+        tomar(&self.dispositivos).necesita_puerta() || tomar(&self.cuenta).permite_vincular()
     }
 
     /// Contenido del QR: `quimera:<ip>:<puerto>#<código>`. Ocupa como máximo los 53 bytes del generador local.
@@ -141,8 +235,9 @@ impl Puerta {
     pub fn estado(&self) -> EstadoPuerta {
         let direccion = red::direccion_tailscale().map(|ip| ip.to_string());
         let (abierta, error) = { let e = tomar(&self.escucha); (e.abierta, e.error.clone()) };
+        let acceso_github = tomar(&self.cuenta).acceso_github;
         let mut d = tomar(&self.dispositivos);
-        EstadoPuerta { direccion, abierta, error, segundos_codigo: d.codigo_vigente(), solicitud: d.solicitud(), telefonos: d.telefonos() }
+        EstadoPuerta { direccion, abierta, error, segundos_codigo: d.codigo_vigente(), solicitud: d.solicitud(), telefonos: d.telefonos(), acceso_github, equipo: self.equipo.to_string() }
     }
 
     pub fn router(&self) -> Router {
@@ -159,6 +254,7 @@ impl Puerta {
             .route("/v1/vinculo", delete(desvincular))
             .route_layer(middleware::from_fn_with_state(self.clone(), autorizar))
             .route("/v1/vincular", post(vincular))
+            .route("/v1/vincular-cuenta", post(vincular_cuenta))
             .fallback(|| async { fallo(StatusCode::NOT_FOUND, "no_existe", "No existe.") })
             .layer(DefaultBodyLimit::max(MAX_CUERPO))
             .layer(middleware::from_fn(cabeceras))
@@ -186,7 +282,7 @@ impl Puerta {
 
     pub async fn mantener(self) {
         loop {
-            let destino = if tomar(&self.dispositivos).necesita_puerta() { red::direccion_tailscale() } else { None };
+            let destino = if self.necesita_puerta() { red::direccion_tailscale() } else { None };
             if let Some(ip) = destino { self.atender(ip).await; }
             tokio::select! {
                 () = self.aviso.notified() => {}
@@ -208,7 +304,7 @@ impl Puerta {
         let sobra = async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(5)).await;
-                if !tomar(&puerta.dispositivos).necesita_puerta() || red::direccion_tailscale() != tomar(&puerta.escucha).direccion { return; }
+                if !puerta.necesita_puerta() || red::direccion_tailscale() != tomar(&puerta.escucha).direccion { return; }
             }
         };
         // Al cerrarse se abandonan las conexiones abiertas: así revocar el último teléfono es inmediato.
@@ -252,6 +348,91 @@ async fn vincular(State(p): State<Puerta>, Json(c): Json<Canje>) -> Response {
         Some(v) => Json(json!({ "token": v.token, "comprobacion": v.comprobacion, "equipo": &*p.equipo })).into_response(),
         None => fallo(StatusCode::UNAUTHORIZED, "codigo", "El código venció o ya se usó. Generá otro en la Mac."),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VinculoCuenta { token: String, nombre: String }
+
+fn tiene_identidad_github(usuario: &Value) -> bool {
+    usuario.get("identities").and_then(Value::as_array).is_some_and(|lista| {
+        lista.iter().any(|i| i.get("provider").and_then(Value::as_str) == Some("github"))
+    })
+}
+
+async fn verificar_token_supabase(sesion: &SesionCuenta, token: &str) -> Result<String, (StatusCode, &'static str, &'static str)> {
+    let url = format!("{}/auth/v1/user", sesion.supabase_url.trim_end_matches('/'));
+    let cliente = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .no_proxy()
+        .build()
+        .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "no_disponible", "No se pudo comprobar tu cuenta. Intentá de nuevo."))?;
+    let resp = cliente
+        .get(url)
+        .header("apikey", &sesion.supabase_anon_key)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "no_disponible", "No se pudo comprobar tu cuenta. Intentá de nuevo."))?;
+    let status = resp.status();
+    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+        return Err((StatusCode::SERVICE_UNAVAILABLE, "no_disponible", "No se pudo comprobar tu cuenta. Intentá de nuevo."));
+    }
+    if !status.is_success() {
+        return Err((StatusCode::UNAUTHORIZED, "token_invalido", "La sesión de GitHub venció o no es válida. Intentá de nuevo."));
+    }
+    let cuerpo: Value = resp.json().await
+        .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "no_disponible", "No se pudo comprobar tu cuenta. Intentá de nuevo."))?;
+    let id = cuerpo.get("id").and_then(Value::as_str).unwrap_or_default();
+    if id.is_empty() || id != sesion.usuario_id {
+        return Err((StatusCode::FORBIDDEN, "otro_usuario", "Esta cuenta no coincide con la sesión de la Mac."));
+    }
+    if !tiene_identidad_github(&cuerpo) {
+        return Err((StatusCode::FORBIDDEN, "sin_github", "Esta cuenta no tiene acceso con GitHub."));
+    }
+    Ok(id.to_owned())
+}
+
+async fn vincular_cuenta(State(p): State<Puerta>, Json(c): Json<VinculoCuenta>) -> Response {
+    let _permiso = match p.turno_cuenta.try_acquire() {
+        Ok(g) => g,
+        Err(_) => return fallo(StatusCode::TOO_MANY_REQUESTS, "ocupado", "Esperá un momento e intentá de nuevo."),
+    };
+    let (sesion, al_vincular) = {
+        let mut cfg = tomar(&p.cuenta);
+        if !cfg.acceso_github {
+            return fallo(StatusCode::SERVICE_UNAVAILABLE, "desactivado", "El acceso con GitHub está apagado en la Mac.");
+        }
+        let Some(s) = cfg.sesion.clone() else {
+            return fallo(StatusCode::SERVICE_UNAVAILABLE, "sin_sesion", "La Mac no tiene sesión de GitHub abierta.");
+        };
+        if !cfg.registrar_intento() {
+            return fallo(StatusCode::TOO_MANY_REQUESTS, "limite", "Demasiados intentos. Esperá un minuto.");
+        }
+        (s, cfg.al_vincular.clone())
+    };
+    if c.token.trim().is_empty() {
+        return fallo(StatusCode::UNAUTHORIZED, "token_invalido", "La sesión de GitHub venció o no es válida. Intentá de nuevo.");
+    }
+    if let Err((codigo, clave, mensaje)) = verificar_token_supabase(&sesion, c.token.trim()).await {
+        return fallo(codigo, clave, mensaje);
+    }
+    // Volver a comprobar que el acceso siga encendido y que la sesión no haya cambiado durante la consulta.
+    {
+        let cfg = tomar(&p.cuenta);
+        if !cfg.acceso_github {
+            return fallo(StatusCode::SERVICE_UNAVAILABLE, "desactivado", "El acceso con GitHub está apagado en la Mac.");
+        }
+        if cfg.sesion.as_ref() != Some(&sesion) {
+            return fallo(StatusCode::SERVICE_UNAVAILABLE, "sin_sesion", "La sesión de GitHub cambió en la Mac. Intentá de nuevo.");
+        }
+    }
+    let (token, nombre) = match tomar(&p.dispositivos).vincular_directo(&c.nombre, "github") {
+        Ok(v) => v,
+        Err(m) => return fallo(StatusCode::CONFLICT, "limite_telefonos", &m),
+    };
+    if let Some(f) = al_vincular { f(nombre); }
+    Json(json!({ "token": token, "equipo": &*p.equipo })).into_response()
 }
 
 async fn desvincular(State(p): State<Puerta>, h: HeaderMap) -> Response {

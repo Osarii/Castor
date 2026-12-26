@@ -17,9 +17,19 @@ if [ -n "$SIN_ACTIVIDAD" ]; then
   grep -v 'solo-actividad' Quimera.xcodeproj/project.pbxproj > "$proyecto/project.pbxproj"
 fi
 rm -rf salida; mkdir -p salida/Payload
+supa_url=""
+supa_key=""
+if [ -f ../.env ]; then
+  supa_url=$(sed -n 's/^VITE_SUPABASE_URL=//p' ../.env | head -1 | sed 's/^"\(.*\)"$/\1/;s/^'\''\(.*\)'\''$/\1/')
+  supa_key=$(sed -n 's/^VITE_SUPABASE_ANON_KEY=//p' ../.env | head -1 | sed 's/^"\(.*\)"$/\1/;s/^'\''\(.*\)'\''$/\1/')
+fi
 # Compilar para el teléfono concreto lo registra en la cuenta; un archivo genérico no puede hacerlo.
 xcodebuild -project "$proyecto" -scheme Quimera -configuration Release -destination "id=$iphone" \
-  -derivedDataPath salida/datos -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$equipo" build -quiet
+  -derivedDataPath salida/datos -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+  DEVELOPMENT_TEAM="$equipo" \
+  QUIMERA_SUPABASE_URL="$supa_url" \
+  QUIMERA_SUPABASE_ANON_KEY="$supa_key" \
+  build -quiet
 app=salida/datos/Build/Products/Release-iphoneos/Quimera.app
 codesign --verify --deep --strict "$app"
 # Una .ipa es la app firmada dentro de Payload.

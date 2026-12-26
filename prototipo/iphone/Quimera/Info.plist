@@ -22,5 +22,9 @@
 	<dict><key>UIColorName</key><string>Fondo</string></dict>
 	<key>UIBackgroundModes</key>
 	<array><string>fetch</string></array>
+	<key>QUIMERA_SUPABASE_URL</key>
+	<string>$(QUIMERA_SUPABASE_URL)</string>
+	<key>QUIMERA_SUPABASE_ANON_KEY</key>
+	<string>$(QUIMERA_SUPABASE_ANON_KEY)</string>
 </dict>
 </plist>

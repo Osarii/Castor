@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { crearServicioIphone, type EstadoIphone } from '$lib/servicios/iphone';
 import { pasoIphone, tiempoRestante, ultimaVez } from './iphoneModelo';
 
-const base: EstadoIphone = { direccion: '100.64.0.1', abierta: true, error: null, segundos_codigo: null, solicitud: null, telefonos: [] };
+const base: EstadoIphone = { direccion: '100.64.0.1', abierta: true, error: null, segundos_codigo: null, solicitud: null, telefonos: [], acceso_github: true };
 const telefono = { id: 't', nombre: 'iPhone', vinculado_en: 0, visto_en: 0 };
 
 test('muestra un solo paso y la aprobación tiene prioridad', () => {
@@ -27,7 +27,8 @@ test('los tiempos se leen en minutos, horas o fecha', () => {
 test('el servicio llama solo a los comandos del teléfono', async () => {
   const llamadas: unknown[] = [];
   const s = crearServicioIphone((async (...a: unknown[]) => { llamadas.push(a); }) as never);
-  await s.estado(); await s.codigo(); await s.olvidarCodigo(); await s.responder('a', true); await s.quitar('b');
+  await s.estado(); await s.codigo(); await s.olvidarCodigo(); await s.responder('a', true); await s.quitar('b'); await s.accesoGithub(false);
   expect(llamadas).toEqual([['telefono_estado'], ['telefono_codigo'], ['telefono_olvidar_codigo'],
-    ['telefono_responder', { id: 'a', aprobar: true }], ['telefono_quitar', { id: 'b' }]]);
+    ['telefono_responder', { id: 'a', aprobar: true }], ['telefono_quitar', { id: 'b' }],
+    ['telefono_acceso_github', { activo: false }]]);
 });

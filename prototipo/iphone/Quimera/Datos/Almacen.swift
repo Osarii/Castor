@@ -202,17 +202,27 @@ final class Almacen {
         }
     }
 
+    private func activarConexion(_ nueva: Conexion) async throws {
+        let l = try await Cliente(conexion: nueva).lista()
+        try Task.checkCancellation()
+        guard Llavero.guardar(nueva) else { throw Falla.mensaje("No se pudo guardar el vínculo en el llavero del iPhone.") }
+        conexion = nueva
+        proyectos = l.proyectos
+        cargado = true
+        falla = nil
+        ultimaLectura = .now
+    }
+
+    func vincularCuenta(direccion: String, tokenSupabase: String, nombre: String) async throws {
+        let nueva = try await Cliente.vincularCuenta(direccion: direccion, tokenSupabase: tokenSupabase, nombre: nombre)
+        try await activarConexion(nueva)
+    }
+
     private func esperarAprobacion(_ nueva: Conexion) async throws {
         while true {
             try await Task.sleep(for: .seconds(2))
             do {
-                let l = try await Cliente(conexion: nueva).lista()
-                guard Llavero.guardar(nueva) else { throw Falla.mensaje("No se pudo guardar el vínculo en el llavero del iPhone.") }
-                conexion = nueva
-                proyectos = l.proyectos
-                cargado = true
-                falla = nil
-                ultimaLectura = .now
+                try await activarConexion(nueva)
                 return
             } catch Falla.porAprobar { continue
             } catch Falla.sinConexion { continue

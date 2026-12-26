@@ -66,4 +66,34 @@ begin
 end;
 $$;
 
+-- Ejecutar después de cambios-15.sql en la misma base desechable.
+do $$
+begin
+  if not exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'equipos_movil' and rowsecurity = true
+  ) then
+    raise exception 'equipos_movil debe existir con RLS activa';
+  end if;
+
+  if has_table_privilege('anon', 'public.equipos_movil', 'SELECT')
+      or has_table_privilege('anon', 'public.equipos_movil', 'INSERT')
+      or has_table_privilege('anon', 'public.equipos_movil', 'UPDATE')
+      or has_table_privilege('anon', 'public.equipos_movil', 'DELETE') then
+    raise exception 'anon no debe tener acceso a equipos_movil';
+  end if;
+
+  if not has_table_privilege('authenticated', 'public.equipos_movil', 'SELECT')
+      or not has_table_privilege('authenticated', 'public.equipos_movil', 'INSERT')
+      or not has_table_privilege('authenticated', 'public.equipos_movil', 'UPDATE')
+      or not has_table_privilege('authenticated', 'public.equipos_movil', 'DELETE') then
+    raise exception 'authenticated debe tener acceso RLS a sus filas de equipos_movil';
+  end if;
+
+  if (select count(*) from pg_policies where schemaname = 'public' and tablename = 'equipos_movil') <> 4 then
+    raise exception 'equipos_movil debe tener exactamente 4 políticas (select, insert, update, delete)';
+  end if;
+end;
+$$;
+
 rollback;

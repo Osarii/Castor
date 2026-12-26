@@ -20,13 +20,22 @@ pub struct Telefono {
     huella: String,
     pub vinculado_en: u64,
     pub visto_en: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origen: Option<String>,
 }
 
 struct Solicitud { telefono: Telefono, vence: Instant }
 
 /// Lo que ve la Mac. No incluye tokens ni huellas.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-pub struct TelefonoVisible { pub id: String, pub nombre: String, pub vinculado_en: u64, pub visto_en: u64 }
+pub struct TelefonoVisible {
+    pub id: String,
+    pub nombre: String,
+    pub vinculado_en: u64,
+    pub visto_en: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origen: Option<String>,
+}
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct SolicitudVisible { pub id: String, pub nombre: String, pub comprobacion: String }
@@ -85,9 +94,30 @@ impl Dispositivos {
         let token = secreto();
         let h = huella(&token);
         let comprobacion = comprobacion(&h);
-        let telefono = Telefono { id: uuid::Uuid::new_v4().to_string(), nombre: nombre_limpio(nombre), huella: h, vinculado_en: ahora(), visto_en: ahora() };
+        let telefono = Telefono { id: uuid::Uuid::new_v4().to_string(), nombre: nombre_limpio(nombre), huella: h, vinculado_en: ahora(), visto_en: ahora(), origen: None };
         self.solicitud = Some(Solicitud { telefono, vence: Instant::now() + VIGENCIA_SOLICITUD });
         Some(Vinculacion { token, comprobacion })
+    }
+
+    /// Vincula un teléfono directamente (por ejemplo, con la misma cuenta de GitHub) sin pasar por aprobación.
+    pub fn vincular_directo(&mut self, nombre: &str, origen: &str) -> Result<(String, String), String> {
+        self.caducar();
+        if self.telefonos.len() >= MAX_TELEFONOS { return Err("Quitá un teléfono antes de vincular otro.".into()); }
+        let token = secreto();
+        let limpio = nombre_limpio(nombre);
+        let ahora_s = ahora();
+        let telefono = Telefono {
+            id: uuid::Uuid::new_v4().to_string(),
+            nombre: limpio.clone(),
+            huella: huella(&token),
+            vinculado_en: ahora_s,
+            visto_en: ahora_s,
+            origen: Some(origen.into()),
+        };
+        let nuevos: Vec<_> = self.telefonos.iter().cloned().chain(std::iter::once(telefono)).collect();
+        self.guardar(&nuevos)?;
+        self.telefonos = nuevos;
+        Ok((token, limpio))
     }
 
     pub fn aprobar(&mut self, id: &str) -> Result<(), String> {
@@ -143,7 +173,9 @@ impl Dispositivos {
     }
 
     pub fn telefonos(&self) -> Vec<TelefonoVisible> {
-        self.telefonos.iter().map(|t| TelefonoVisible { id: t.id.clone(), nombre: t.nombre.clone(), vinculado_en: t.vinculado_en, visto_en: t.visto_en }).collect()
+        self.telefonos.iter().map(|t| TelefonoVisible {
+            id: t.id.clone(), nombre: t.nombre.clone(), vinculado_en: t.vinculado_en, visto_en: t.visto_en, origen: t.origen.clone(),
+        }).collect()
     }
 
     pub fn solicitud(&mut self) -> Option<SolicitudVisible> {

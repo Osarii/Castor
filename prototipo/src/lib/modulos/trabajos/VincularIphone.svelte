@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { servicioIphone, type EstadoIphone } from '$lib/servicios/iphone';
+  import { presenciaMovil } from '$lib/servicios/presenciaMovil';
   import { generarMatrizQr } from '$lib/util/qr';
   import { sondearVisible } from '$lib/util/sondeo.svelte';
   import { enTauri } from '$lib/util/tauri';
@@ -81,8 +82,28 @@
     {:else if paso === 'vinculado'}<button type="button" class="aj-b grande" disabled={ocupado} onclick={crear}>Vincular otro</button>{/if}
   {/snippet}
   {#if falla}<p class="aj-aviso mal" role="alert">{falla}</p>{/if}
+  {#if app && estado}
+    <LineaAjuste titulo="Entrar con GitHub" detalle="Permite que tu iPhone entre con tu misma cuenta, sin aprobarlo acá.">
+      {#snippet control(id, ayuda)}
+        <input {id} aria-describedby={ayuda} type="checkbox" checked={estado?.acceso_github ?? true} disabled={ocupado}
+          onchange={(e) => {
+            const activo = (e.currentTarget as HTMLInputElement).checked;
+            void hacer(async () => {
+              if (!activo) await presenciaMovil.alCambiarAcceso(false);
+              try {
+                await servicioIphone.accesoGithub(activo);
+              } catch (err) {
+                if (!activo) throw new Error('Quedó apagado, pero no se pudo guardar. Revisalo al reabrir Quimera.');
+                throw err;
+              }
+              if (activo) await presenciaMovil.alCambiarAcceso(true);
+            });
+          }} />
+      {/snippet}
+    </LineaAjuste>
+  {/if}
   {#each telefonos as t (t.id)}
-    <LineaAjuste titulo={t.nombre} detalle={`${ultimaVez(t.visto_en)}.`}>{#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b suelto" disabled={ocupado} onclick={() => quitar(t.id, t.nombre)}>Quitar</button>{/snippet}</LineaAjuste>
+    <LineaAjuste titulo={t.nombre} detalle={t.origen === 'github' ? `Entró con GitHub. ${ultimaVez(t.visto_en)}.` : `${ultimaVez(t.visto_en)}.`}>{#snippet control(id, ayuda)}<button {id} aria-describedby={ayuda} type="button" class="aj-b suelto" disabled={ocupado} onclick={() => quitar(t.id, t.nombre)}>Quitar</button>{/snippet}</LineaAjuste>
   {/each}
   <VincularQr {visible} />
 </PantallaAjuste>
