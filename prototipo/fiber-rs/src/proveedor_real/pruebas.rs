@@ -158,7 +158,8 @@ impl ProveedorMisionReal {
             }
             resultado
         };
-        let resultado = bun::correr(&mut sol, paralelo, ejecutar);
+        // Propagar el error de la corrida antes de que la limpieza o la revisión final puedan taparlo.
+        let (salida, aviso) = bun::correr(&mut sol, paralelo, ejecutar)?;
         if let Some(snapshot) = snapshot_instalado {
             // Fiber creó este TMPDIR después del snapshot; no es contenido del agente.
             match fs::remove_dir_all(&tmp) {
@@ -168,7 +169,7 @@ impl ProveedorMisionReal {
             }
             snapshot.exigir_tras_pruebas(ruta_candidato, &self.alcance_actual(), &rutas)?;
         }
-        resultado.map(|(salida, aviso)| resultado_pruebas(salida, aviso))
+        Ok(resultado_pruebas(salida, aviso))
     }
 }
 
