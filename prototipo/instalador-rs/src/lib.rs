@@ -367,13 +367,13 @@ fn instalar_interno(
     }).collect::<Result<_, String>>()?;
 
     // Un lock ajeno no demuestra una resolución segura: el gestor debe regenerarlo.
-    let mut regenerado = false;
+    let mut locks_borrados = BTreeSet::new();
     for ruta in &plan.lockfiles_permitidos {
         let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
         // Al agregar crates, Cargo usa el lock anterior para conservar las versiones compatibles.
         if Some(ruta.as_str()) != lock_cargo_a_actualizar && archivo.is_file() && !git::lockfile_propio(&raiz, ruta)? {
             fs::remove_file(archivo).map_err(|e| format!("No se pudo regenerar {ruta}: {e}"))?;
-            regenerado = true;
+            locks_borrados.insert(Path::new(ruta));
         }
     }
 
@@ -384,11 +384,29 @@ fn instalar_interno(
     };
 
     for paso in &plan.pasos {
+        let nombre_lock = match paso.ecosistema.as_str() {
+            "Cargo" => Some("Cargo.lock"),
+            "Yarn" => Some("yarn.lock"),
+            "uv" => Some("uv.lock"),
+            ".NET" => Some("packages.lock.json"),
+            "Dart" | "Flutter" => Some("pubspec.lock"),
+            "Bundler" => Some("Gemfile.lock"),
+            "Go" => Some("go.sum"),
+            "Gradle" => Some("gradle.lockfile"),
+            _ => None,
+        };
+        let regenerar = nombre_lock.is_some_and(|nombre| {
+            locks_borrados.contains(Path::new(&paso.carpeta).join(nombre).as_path())
+        });
         let comando = ComandoInstalacion {
             ecosistema: paso.ecosistema.clone(),
             repo: raiz.clone(),
             carpeta: paso.carpeta.clone(),
-            comando: paso.comando.clone(),
+            comando: if regenerar {
+                dependencias_rs::comando_para_regenerar_lock(&paso.ecosistema, &paso.comando)
+            } else {
+                paso.comando.clone()
+            },
         };
         let resultado = ejecutor.ejecutar(&comando);
         match resultado {
@@ -435,7 +453,7 @@ fn instalar_interno(
     }
     let cambios = git::estado_cambios(&raiz)?;
     if cambios.is_empty() {
-        let commit = if regenerado {
+        let commit = if !locks_borrados.is_empty() {
             let commit = git::confirmar_lockfiles(&raiz, &[], MENSAJE_COMMIT)?;
             git::registrar_instalacion(&raiz, &commit)?;
             Some(commit)

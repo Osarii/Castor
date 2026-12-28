@@ -33,6 +33,64 @@ fn app_nueva_detecta_el_manifiesto_y_permite_generar_locks_sin_cambiar_el_modo_a
 }
 
 #[test]
+fn comandos_de_app_regeneran_el_lock_en_la_carpeta_del_paso() {
+    for (ecosistema, archivos, cambio) in [
+        ("Cargo", &["Cargo.toml", "Cargo.lock"][..], Some((
+            r#"CARGO_HOME="$PWD/.quimera-deps/cargo" cargo fetch --locked"#, "cargo fetch",
+        ))),
+        ("Yarn", &["yarn.lock", ".yarnrc.yml"], Some((
+            "yarn install --immutable --mode=skip-build",
+            "yarn install --no-immutable --mode=skip-build",
+        ))),
+        ("uv", &["uv.lock"], Some(("uv sync --frozen", "uv sync"))),
+        (".NET", &["App.csproj", "packages.lock.json"], Some((
+            "dotnet restore --locked-mode", "dotnet restore --use-lock-file",
+        ))),
+        ("Dart", &["pubspec.lock"], Some(("dart pub get --enforce-lockfile", "dart pub get"))),
+        ("Flutter", &["pubspec.lock"], Some((
+            "flutter pub get --enforce-lockfile --no-example; }", "flutter pub get --no-example; }",
+        ))),
+        ("Bundler", &["Gemfile.lock"], Some(("BUNDLE_DEPLOYMENT=true bundle install", "bundle install"))),
+        ("Go", &["go.mod", "go.sum"], Some(("go mod download", "go mod download all"))),
+        ("Gradle", &["build.gradle", "gradle.lockfile"], Some((
+            "gradle --no-daemon -I .quimera-deps/gradle/resolver.gradle quimeraResolverDependencias",
+            "gradle --no-daemon -I .quimera-deps/gradle/resolver.gradle quimeraResolverDependencias --write-locks",
+        ))),
+        ("Gradle", &["gradlew", "gradle.lockfile"], Some((
+            "sh ./gradlew --no-daemon -I .quimera-deps/gradle/resolver.gradle quimeraResolverDependencias",
+            "sh ./gradlew --no-daemon -I .quimera-deps/gradle/resolver.gradle quimeraResolverDependencias --write-locks",
+        ))),
+        ("Bun", &["bun.lock"], None),
+        ("npm", &["package-lock.json"], None),
+        ("pnpm", &["pnpm-lock.yaml"], None),
+        ("Yarn", &["yarn.lock"], None),
+        ("Poetry", &["poetry.lock"], None),
+        ("Composer", &["composer.lock"], None),
+        ("pip", &["requirements.txt"], None),
+        ("Maven", &["pom.xml"], None),
+    ] {
+        for carpeta in ["", "app con espacios", "x --locked"] {
+            let rutas: Vec<_> = archivos.iter().map(|archivo| {
+                if carpeta.is_empty() { (*archivo).to_owned() } else { format!("{carpeta}/{archivo}") }
+            }).collect();
+            let plan = planificar_app(rutas.iter().map(String::as_str), |_| ecosistema == "Flutter", None).unwrap();
+            assert_eq!(plan.pasos.len(), 1);
+            let paso = &plan.pasos[0];
+            assert_eq!(paso.ecosistema, ecosistema);
+            let esperado = match cambio {
+                Some((antes, despues)) => format!("{}{despues}", paso.instalar.strip_suffix(antes).unwrap()),
+                None => paso.instalar.clone(),
+            };
+            assert_eq!(
+                comando_para_regenerar_lock(paso.ecosistema, &paso.instalar),
+                esperado,
+                "{ecosistema} en {carpeta:?}",
+            );
+        }
+    }
+}
+
+#[test]
 fn detecta_cada_ecosistema_por_sus_archivos() {
     for (archivo, nombre) in [
         ("bun.lock", "Bun"),

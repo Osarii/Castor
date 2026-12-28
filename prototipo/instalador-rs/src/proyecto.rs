@@ -623,4 +623,40 @@ fn formatea() {
         assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
     }
 
+    #[test]
+    #[ignore = "Descarga itoa al regenerar un lock ajeno y lo prueba offline en un worktree nuevo"]
+    fn descarga_crates_del_lock_ajeno_para_los_worktrees_de_las_fases() {
+        let repo = repo_temporal(&[
+            (".gitignore", "target/\n"),
+            ("Cargo.toml", "[package]\nname = \"prueba\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nitoa = \"1\"\n"),
+            ("src/lib.rs", r#"#[test] fn formatea() { assert_eq!(itoa::Buffer::new().format(42), "42"); }"#),
+        ]);
+        for args in [&["generate-lockfile"][..], &["update", "-p", "itoa", "--precise", "1.0.5"]] {
+            let salida = std::process::Command::new(env!("CARGO"))
+                .args(args).env_remove("CARGO_HOME").current_dir(&repo).output().unwrap();
+            assert!(salida.status.success(), "{args:?}: {}", String::from_utf8_lossy(&salida.stderr));
+        }
+        let itoa_viejo = "name = \"itoa\"\nversion = \"1.0.5\"";
+        assert!(fs::read_to_string(repo.join("Cargo.lock")).unwrap().contains(itoa_viejo));
+        git::git_crudo(&repo, &["add", "Cargo.lock"]).unwrap();
+        git::git_crudo(&repo, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "lock ajeno"]).unwrap();
+
+        let cargo = ProyectoCargo::desde_fases([["src/lib.rs"]]);
+        let resultado = instalar_proyecto_con_cargo(
+            &repo, &[], Some(&cargo), &OpcionesInstalacion::default(),
+        ).unwrap().unwrap();
+        assert_eq!(resultado.lockfiles, ["Cargo.lock"]);
+        let lock = git::git_crudo(&repo, &["show", "HEAD:Cargo.lock"]).unwrap();
+        assert!(lock.contains("name = \"itoa\"") && !lock.contains(itoa_viejo));
+
+        let candidato = repo.with_extension("fase");
+        git::git_crudo(&repo, &["worktree", "add", "--detach", candidato.to_str().unwrap(), "HEAD"]).unwrap();
+        let salida = std::process::Command::new(env!("CARGO"))
+            .args(["test", "--offline", "--locked"]).env_remove("CARGO_HOME")
+            .current_dir(&candidato).output().unwrap();
+        git::git_crudo(&repo, &["worktree", "remove", candidato.to_str().unwrap()]).unwrap();
+        fs::remove_dir_all(repo).unwrap();
+        assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    }
+
 }

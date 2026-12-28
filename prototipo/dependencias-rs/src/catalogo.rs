@@ -5,6 +5,28 @@ use crate::{
 
 type Entorno = &'static [(&'static str, &'static str)];
 
+/// Adapta un comando del catálogo después de borrar el lock del paso.
+pub fn comando_para_regenerar_lock(ecosistema: &str, comando: &str) -> String {
+    // Los sufijos dejan intacto el prefijo de la carpeta.
+    let (estricto, regenerar) = match ecosistema {
+        // Las fases de Fiber usan la caché normal de Cargo en otros worktrees.
+        "Cargo" => (r#"CARGO_HOME="$PWD/.quimera-deps/cargo" cargo fetch --locked"#, "cargo fetch"),
+        "Yarn" => ("yarn install --immutable --mode=skip-build", "yarn install --no-immutable --mode=skip-build"),
+        "uv" => ("uv sync --frozen", "uv sync"),
+        ".NET" => ("dotnet restore --locked-mode", "dotnet restore --use-lock-file"),
+        "Dart" => ("dart pub get --enforce-lockfile", "dart pub get"),
+        "Flutter" => ("flutter pub get --enforce-lockfile --no-example; }", "flutter pub get --no-example; }"),
+        "Bundler" => ("BUNDLE_DEPLOYMENT=true bundle install", "bundle install"),
+        "Go" => ("go mod download", "go mod download all"),
+        "Gradle" => (" quimeraResolverDependencias", " quimeraResolverDependencias --write-locks"),
+        _ => return comando.to_owned(),
+    };
+    match comando.strip_suffix(estricto) {
+        Some(prefijo) => format!("{prefijo}{regenerar}"),
+        None => comando.to_owned(),
+    }
+}
+
 pub(crate) fn paso(
     dir: &str,
     eco: Ecosistema,

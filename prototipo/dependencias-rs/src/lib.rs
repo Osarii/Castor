@@ -4,6 +4,7 @@ mod deteccion;
 #[cfg(test)]
 mod tests;
 
+pub use catalogo::comando_para_regenerar_lock;
 use serde::Serialize;
 use std::{ffi::OsStr, path::Path};
 

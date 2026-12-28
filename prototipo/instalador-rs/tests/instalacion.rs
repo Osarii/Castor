@@ -1,6 +1,6 @@
 use instalador_rs::{
     ComandoInstalacion, EjecutorComando, MENSAJE_COMMIT, OpcionesInstalacion, SalidaComando,
-    instalar, planificar,
+    ProyectoCargo, instalar, instalar_proyecto_con_cargo, planificar,
 };
 use std::{
     fs,
@@ -90,6 +90,127 @@ fn exito() -> SalidaComando {
         stdout: String::new(),
         stderr: String::new(),
     }
+}
+
+const MANIFIESTO_CARGO: &str = "[package]\nname = \"app-prueba\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+
+fn crear_lock_cargo_ajeno(repo: &RepoTemporal) -> String {
+    repo.escribir("Cargo.toml", MANIFIESTO_CARGO);
+    repo.escribir("src/lib.rs", "");
+    let salida = Command::new("cargo")
+        .args(["generate-lockfile", "--offline"])
+        .current_dir(&repo.ruta)
+        .output()
+        .unwrap();
+    assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    let lock = fs::read_to_string(repo.ruta.join("Cargo.lock")).unwrap();
+    repo.escribir("Cargo.lock", &format!("{lock}# Comentario ajeno\n"));
+    repo.confirmar_todo("lock creado fuera de Quimera");
+    lock
+}
+
+fn comprobar_lock_cargo_regenerado(repo: &RepoTemporal, lock: &str) {
+    assert_eq!(fs::read_to_string(repo.ruta.join("Cargo.lock")).unwrap(), lock);
+    assert_eq!(git(&repo.ruta, &["show", "HEAD:Cargo.lock"]), lock.trim_end());
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn cargo_lock_ajeno_se_regenera_y_la_segunda_instalacion_no_cambia_head() {
+    let repo = RepoTemporal::nuevo("cargo-lock-ajeno");
+    let lock = crear_lock_cargo_ajeno(&repo);
+    let opciones = OpcionesInstalacion::default();
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    assert!(plan.pasos[0].comando.ends_with("cargo fetch --locked"));
+    let resultado = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    let commit = resultado.commit.unwrap();
+    comprobar_lock_cargo_regenerado(&repo, &lock);
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let resultado = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    assert!(resultado.commit.is_none());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit);
+    comprobar_lock_cargo_regenerado(&repo, &lock);
+}
+
+#[test]
+fn cargo_lock_ajeno_se_regenera_al_instalar_proyecto_sin_dependencias_nuevas() {
+    let repo = RepoTemporal::nuevo("proyecto-cargo-lock-ajeno");
+    let lock = crear_lock_cargo_ajeno(&repo);
+    let cargo = ProyectoCargo::desde_fases([["src/lib.rs"]]);
+    let opciones = OpcionesInstalacion::default();
+
+    let resultado = instalar_proyecto_con_cargo(&repo.ruta, &[], Some(&cargo), &opciones)
+        .unwrap()
+        .unwrap();
+    assert!(resultado.commit.is_some());
+    comprobar_lock_cargo_regenerado(&repo, &lock);
+}
+
+#[test]
+fn cargo_lock_ajeno_solo_cambia_el_comando_de_su_carpeta_y_ecosistema() {
+    let repo = RepoTemporal::nuevo("cargo-lock-por-paso");
+    for carpeta in ["propio", "x --locked"] {
+        repo.escribir(&format!("{carpeta}/Cargo.toml"), MANIFIESTO_CARGO);
+        repo.escribir(&format!("{carpeta}/src/lib.rs"), "");
+    }
+    repo.escribir("propio/Cargo.lock", "# lock propio\n");
+    let propio = repo.confirmar_todo(MENSAJE_COMMIT);
+    git(&repo.ruta, &["update-ref", "refs/quimera/dependencias", &propio]);
+    repo.escribir("x --locked/Cargo.lock", "# lock ajeno\n");
+    repo.escribir("propio/go.mod", "module ejemplo.local/prueba\n");
+    repo.escribir("propio/go.sum", "# sum ajeno\n");
+    repo.confirmar_todo("locks creados fuera de Quimera");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    assert_eq!(plan.pasos.len(), 3);
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |c: &ComandoInstalacion| {
+            match (c.ecosistema.as_str(), c.carpeta.as_str()) {
+                ("Cargo", "propio") => {
+                    assert_eq!(
+                        c.comando,
+                        r#"cd './propio' && CARGO_HOME="$PWD/.quimera-deps/cargo" cargo fetch --locked"#,
+                    );
+                    assert_eq!(fs::read_to_string(c.repo.join("propio/Cargo.lock")).unwrap(), "# lock propio\n");
+                }
+                ("Go", "propio") => {
+                    assert!(c.comando.ends_with("go mod download all"));
+                    assert!(!c.repo.join("propio/go.sum").exists());
+                    fs::write(c.repo.join("propio/go.sum"), "# sum regenerado\n").unwrap();
+                }
+                ("Cargo", "x --locked") => {
+                    assert_eq!(c.comando, "cd './x --locked' && cargo fetch");
+                    assert!(!c.repo.join("x --locked/Cargo.lock").exists());
+                    fs::write(c.repo.join("x --locked/Cargo.lock"), "# lock regenerado\n").unwrap();
+                }
+                _ => panic!("Paso inesperado: {} en {}", c.ecosistema, c.carpeta),
+            }
+            Ok(exito())
+        },
+    });
+    instalar(&repo.ruta, &plan, &opciones).unwrap();
+}
+
+#[test]
+fn cargo_lock_ajeno_se_restaura_si_falla_la_regeneracion() {
+    let repo = RepoTemporal::nuevo("cargo-lock-restaurado");
+    crear_lock_cargo_ajeno(&repo);
+    let ruta = repo.ruta.join("Cargo.lock");
+    let lock_ajeno = fs::read(&ruta).unwrap();
+    repo.escribir(
+        "Cargo.toml",
+        &format!("{MANIFIESTO_CARGO}\n[dependencies]\nfalla = {{ path = \"inexistente\" }}\n"),
+    );
+    let head = repo.confirmar_todo("dependencia local ausente");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let error = instalar(&repo.ruta, &plan, &OpcionesInstalacion::default()).unwrap_err();
+    assert!(error.contains("Falló la instalación de Cargo") && error.contains("inexistente"), "{error}");
+    assert_eq!(fs::read(ruta).unwrap(), lock_ajeno);
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
 }
 
 #[test]
