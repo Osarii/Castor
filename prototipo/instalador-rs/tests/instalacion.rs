@@ -582,3 +582,257 @@ fn comando_sin_bandera_de_no_scripts_es_rechazado() {
     assert!(err.contains("scripts"));
     assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head_antes);
 }
+
+fn comprobar_conversion_lock(
+    repo: &RepoTemporal,
+    head_antes: &str,
+    plan: &instalador_rs::PlanInstalacion,
+    opciones: &OpcionesInstalacion,
+    anterior: &str,
+    nuevo: &str,
+) {
+    let estado_nuevo = if repo.ruta.join(nuevo).exists() {
+        "M"
+    } else {
+        "A"
+    };
+    let resultado = instalar(&repo.ruta, plan, opciones).unwrap();
+    let commit = resultado.commit.unwrap();
+    assert_eq!(resultado.lockfiles, [nuevo]);
+    let diff = git(
+        &repo.ruta,
+        &["diff", "--no-renames", "--name-status", head_antes, &commit],
+    );
+    let mut cambios: Vec<_> = diff.lines().collect();
+    cambios.sort_unstable();
+    let mut esperados = [format!("{estado_nuevo}\t{nuevo}"), format!("D\t{anterior}")];
+    esperados.sort_unstable();
+    assert_eq!(cambios, esperados);
+    assert!(!repo.ruta.join(anterior).exists());
+    assert!(!fs::read(repo.ruta.join(nuevo)).unwrap().is_empty());
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let segunda = instalar(&repo.ruta, &plan, opciones).unwrap();
+    assert!(segunda.commit.is_none());
+    assert!(segunda.lockfiles.is_empty());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit);
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+fn opciones_conversion_simulada(
+    gestor: &'static str,
+    anterior: &'static str,
+    nuevo: &'static str,
+) -> OpcionesInstalacion {
+    OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: move |cmd: &ComandoInstalacion| {
+            assert_eq!(cmd.ecosistema, gestor);
+            assert!(!cmd.repo.join(anterior).exists());
+            fs::write(cmd.repo.join(nuevo), "lock regenerado\n").unwrap();
+            Ok(exito())
+        },
+    })
+    .verificar_faltantes(false)
+}
+
+#[test]
+fn bun_reemplaza_lock_binario_ajeno_por_lock_de_texto() {
+    let repo = RepoTemporal::nuevo("bun-cambia-lock");
+    repo.escribir("app/package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("app/bun.lockb", "lock binario ajeno");
+    let head = repo.confirmar_todo("lock ajeno");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = opciones_conversion_simulada("Bun", "app/bun.lockb", "app/bun.lock");
+    comprobar_conversion_lock(
+        &repo,
+        &head,
+        &plan,
+        &opciones,
+        "app/bun.lockb",
+        "app/bun.lock",
+    );
+}
+
+#[test]
+fn npm_reemplaza_shrinkwrap_ajeno_por_package_lock() {
+    let repo = RepoTemporal::nuevo("npm-cambia-lock");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("npm-shrinkwrap.json", r#"{"lockfileVersion":3}"#);
+    repo.escribir("package-lock.json", r#"{"lockfileVersion":2}"#);
+    let head = repo.confirmar_todo("lockfiles ajenos");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    assert_eq!(plan.pasos.len(), 1);
+    assert_eq!(plan.pasos[0].ecosistema, "npm");
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            assert_eq!(cmd.ecosistema, "npm");
+            assert!(!cmd.repo.join("npm-shrinkwrap.json").exists());
+            let package_lock = cmd.repo.join("package-lock.json");
+            let regenerado = r#"{"name":"app-prueba","lockfileVersion":3,"packages":{}}"#;
+            if package_lock.exists() {
+                assert_eq!(fs::read_to_string(&package_lock).unwrap(), regenerado);
+            }
+            fs::write(package_lock, regenerado).unwrap();
+            Ok(exito())
+        },
+    })
+    .verificar_faltantes(false);
+    comprobar_conversion_lock(
+        &repo,
+        &head,
+        &plan,
+        &opciones,
+        "npm-shrinkwrap.json",
+        "package-lock.json",
+    );
+}
+
+#[test]
+fn bun_real_reemplaza_lock_binario_con_dependencia_local() {
+    let bun_disponible = Command::new("bun")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !bun_disponible {
+        eprintln!("SALTADA: `bun` no está disponible en PATH.");
+        return;
+    }
+
+    let repo = RepoTemporal::nuevo("bun-cambia-lock-real");
+    repo.escribir(
+        "package.json",
+        r#"{"name":"app-prueba","dependencies":{"paquete-local":"file:./paquete"}}"#,
+    );
+    repo.escribir(
+        "paquete/package.json",
+        r#"{"name":"paquete-local","version":"1.0.0"}"#,
+    );
+    fs::write(repo.ruta.join("bun.lockb"), b"lock binario ajeno\0\xff").unwrap();
+    let head = repo.confirmar_todo("lock ajeno");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    comprobar_conversion_lock(
+        &repo,
+        &head,
+        &plan,
+        &OpcionesInstalacion::default(),
+        "bun.lockb",
+        "bun.lock",
+    );
+    let lock = fs::read_to_string(repo.ruta.join("bun.lock")).unwrap();
+    assert!(lock.contains("file:./paquete") && lock.contains("paquete-local"));
+}
+
+#[test]
+fn bun_acepta_como_reemplazo_un_lock_propio_sin_cambios() {
+    let repo = RepoTemporal::nuevo("bun-reemplazo-versionado");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("bun.lock", "lock propio\n");
+    let propio = repo.confirmar_todo(MENSAJE_COMMIT);
+    git(
+        &repo.ruta,
+        &["update-ref", "refs/quimera/dependencias", &propio],
+    );
+    repo.escribir("bun.lockb", "lock ajeno");
+    let head = repo.confirmar_todo("lock ajeno");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            assert!(!cmd.repo.join("bun.lockb").exists());
+            assert_eq!(
+                fs::read(cmd.repo.join("bun.lock")).unwrap(),
+                b"lock propio\n"
+            );
+            Ok(exito())
+        },
+    })
+    .verificar_faltantes(false);
+
+    let resultado = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    let commit = resultado.commit.unwrap();
+    assert!(resultado.lockfiles.is_empty());
+    assert_eq!(
+        git(&repo.ruta, &["diff", "--name-status", &head, &commit]),
+        "D\tbun.lockb"
+    );
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+}
+
+fn comprobar_rechazo_conversion(
+    repo: &RepoTemporal,
+    head: &str,
+    accion: impl Fn(&ComandoInstalacion) -> Result<SalidaComando, String> + Send + Sync + 'static,
+) {
+    let archivos = git(&repo.ruta, &["ls-files"]);
+    let originales: Vec<_> = archivos
+        .lines()
+        .map(|ruta| {
+            let bytes = fs::read(repo.ruta.join(ruta)).unwrap();
+            (ruta, bytes)
+        })
+        .collect();
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones =
+        OpcionesInstalacion::con_ejecutor(EjecutorSimulado { accion }).verificar_faltantes(false);
+
+    let error = instalar(&repo.ruta, &plan, &opciones).unwrap_err();
+    assert_eq!(
+        error,
+        "La instalación modificó archivos fuera del catálogo de lockfiles y fue revertida: bun.lockb"
+    );
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
+    assert!(git(&repo.ruta, &["status", "--porcelain"]).is_empty());
+    assert!(git(&repo.ruta, &["ls-files", "--others"]).is_empty());
+    for (ruta, bytes) in originales {
+        assert_eq!(fs::read(repo.ruta.join(ruta)).unwrap(), bytes, "{ruta}");
+    }
+}
+
+#[test]
+fn bun_rechaza_reemplazo_ausente_vacio_en_otra_carpeta_o_ignorado() {
+    for (nombre, reemplazo) in [
+        ("ausente", None),
+        ("vacio", Some(("bun.lock", ""))),
+        (
+            "otra-carpeta",
+            Some(("otra/bun.lock", "lock de otra carpeta")),
+        ),
+        ("ignorado", Some(("bun.lock", "lock ignorado"))),
+    ] {
+        let repo = RepoTemporal::nuevo(nombre);
+        repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+        fs::write(repo.ruta.join("bun.lockb"), b"lock ajeno\0\xff").unwrap();
+        if nombre == "otra-carpeta" {
+            repo.escribir("otra/package.json", r#"{"name":"otra-app"}"#);
+        }
+        if nombre == "ignorado" {
+            repo.escribir(".gitignore", "/bun.lock\n");
+        }
+        let head = repo.confirmar_todo("lock ajeno");
+        comprobar_rechazo_conversion(&repo, &head, move |cmd| {
+            assert!(!cmd.repo.join("bun.lockb").exists());
+            if let Some((ruta, contenido)) = reemplazo {
+                fs::write(cmd.repo.join(ruta), contenido).unwrap();
+            }
+            Ok(exito())
+        });
+    }
+}
+
+#[test]
+fn bun_rechaza_la_eliminacion_de_un_lock_propio_aunque_haya_reemplazo() {
+    let repo = RepoTemporal::nuevo("bun-elimina-lock-propio");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    fs::write(repo.ruta.join("bun.lockb"), b"lock propio\0\xff").unwrap();
+    let head = repo.confirmar_todo(MENSAJE_COMMIT);
+    git(
+        &repo.ruta,
+        &["update-ref", "refs/quimera/dependencias", &head],
+    );
+
+    comprobar_rechazo_conversion(&repo, &head, |cmd| {
+        fs::remove_file(cmd.repo.join("bun.lockb")).unwrap();
+        fs::write(cmd.repo.join("bun.lock"), "lock regenerado").unwrap();
+        Ok(exito())
+    });
+}

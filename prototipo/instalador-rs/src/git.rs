@@ -108,7 +108,7 @@ pub(crate) fn rama_actual(repo: &Path) -> Result<Option<String>, String> {
     })
 }
 
-fn existe_en_head(repo: &Path, ruta: &str) -> bool {
+pub(crate) fn existe_en_head(repo: &Path, ruta: &str) -> bool {
     let spec = format!("HEAD:{ruta}");
     comando_git(repo)
         .args(["cat-file", "-e", &spec])

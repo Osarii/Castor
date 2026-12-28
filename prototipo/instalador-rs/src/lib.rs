@@ -12,7 +12,7 @@ pub use proyecto::{Dependencia, dependencias_omitidas, instalar_proyecto, instal
 
 use serde::Serialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -377,6 +377,31 @@ fn instalar_interno(
         }
     }
 
+    let mut reemplazos = BTreeMap::new();
+    for paso in &plan.pasos {
+        let (a, b) = match paso.ecosistema.as_str() {
+            "Bun" => ("bun.lock", "bun.lockb"),
+            "npm" => ("package-lock.json", "npm-shrinkwrap.json"),
+            _ => continue,
+        };
+        let carpeta = Path::new(&paso.carpeta);
+        for (anterior, alternativo) in [(a, b), (b, a)] {
+            let anterior = carpeta.join(anterior);
+            let alternativo = carpeta.join(alternativo);
+            if locks_borrados.contains(anterior.as_path())
+                && let Some(ruta) = plan
+                    .lockfiles_permitidos
+                    .iter()
+                    .find(|r| Path::new(r) == alternativo)
+            {
+                let era_ausente = !locks_borrados.contains(alternativo.as_path())
+                    && fs::symlink_metadata(raiz.join(&alternativo))
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+                reemplazos.insert(anterior, (ruta.as_str(), era_ausente));
+            }
+        }
+    }
+
     let real = EjecutorReal;
     let ejecutor: &dyn EjecutorComando = match &opciones.ejecutor {
         Some(custom) => custom.as_ref(),
@@ -451,7 +476,7 @@ fn instalar_interno(
     {
         git::git_crudo(&raiz, &["add", "--force", "--", ruta])?;
     }
-    let cambios = git::estado_cambios(&raiz)?;
+    let mut cambios = git::estado_cambios(&raiz)?;
     if cambios.is_empty() {
         let commit = if !locks_borrados.is_empty() {
             let commit = git::confirmar_lockfiles(&raiz, &[], MENSAJE_COMMIT)?;
@@ -475,9 +500,21 @@ fn instalar_interno(
     let mut lockfiles: Vec<String> = Vec::new();
 
     for cambio in &cambios {
+        let archivo = git::ruta_sin_enlaces(&raiz, &cambio.ruta);
         let permitido = permitidos.contains(cambio.ruta.as_str())
-            && git::ruta_sin_enlaces(&raiz, &cambio.ruta).is_ok_and(|p| p.is_file());
-        if permitido {
+            && archivo.as_ref().is_ok_and(|p| p.is_file());
+        let reemplazado = reemplazos
+            .get(Path::new(&cambio.ruta))
+            .is_some_and(|&(ruta, _)| {
+                archivo.is_ok_and(|p| {
+                    fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                }) && git::ruta_sin_enlaces(&raiz, ruta)
+                    .ok()
+                    .and_then(|p| p.metadata().ok())
+                    .is_some_and(|meta| meta.is_file() && meta.len() > 0)
+                    && (cambios.iter().any(|c| c.ruta == ruta) || git::existe_en_head(&raiz, ruta))
+            });
+        if permitido || reemplazado {
             lockfiles.push(cambio.ruta.clone());
         } else {
             ajenos.push(cambio.ruta.clone());
@@ -485,6 +522,19 @@ fn instalar_interno(
     }
 
     if !ajenos.is_empty() {
+        // Git no enumera los reemplazos nuevos que quedaron ignorados.
+        for &(ruta, era_ausente) in reemplazos.values() {
+            if era_ausente
+                && !cambios.iter().any(|c| c.ruta == ruta)
+                && !git::existe_en_head(&raiz, ruta)
+                && git::ruta_sin_enlaces(&raiz, ruta).is_ok_and(|p| p.is_file())
+            {
+                cambios.push(git::CambioGit {
+                    ruta: ruta.to_owned(),
+                    es_nuevo: true,
+                });
+            }
+        }
         git::revertir_cambios(&raiz, &cambios)?;
         return Err(format!(
             "La instalación modificó archivos fuera del catálogo de lockfiles y fue revertida: {}",
@@ -496,7 +546,7 @@ fn instalar_interno(
     lockfiles.dedup();
     let commit = git::confirmar_lockfiles(&raiz, &lockfiles, MENSAJE_COMMIT)?;
     git::registrar_instalacion(&raiz, &commit)?;
-    lockfiles.retain(|ruta| es_lockfile(ruta));
+    lockfiles.retain(|ruta| es_lockfile(ruta) && raiz.join(ruta).is_file());
 
     Ok(ResultadoInstalacion {
         lockfiles,
