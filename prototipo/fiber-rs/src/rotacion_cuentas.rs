@@ -37,13 +37,21 @@ fn puede_trabajar(tipo: Proveedor, ruta: &Path) -> bool {
         || ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"].iter().any(|v| std::env::var_os(v).is_some())
 }
 
+/// Un perfil de Codex distinto del predeterminado necesita `auth.json` en su carpeta.
+fn perfil_disponible(tipo: Proveedor, id: &str, ruta: &Path) -> bool {
+    if tipo == Proveedor::Codex && id != PREDETERMINADA {
+        return ruta.join("auth.json").is_file();
+    }
+    puede_trabajar(tipo, ruta)
+}
+
 /// Tras dejar la tarea en espera por cuota, la libera si queda otra cuenta sin agotar.
 pub(crate) fn rotar(o: &mut Objetivo, i: usize, data: &Path) {
     let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else { return };
     rotar_en(o, i, data, Path::new(&home), crate::cuota_espera::ahora_secs());
 }
 
-fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
+pub(crate) fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
     let Some(mut espera) = o.tareas[i].espera_cuota.clone() else { return };
     let Some((indice, tipo)) = proveedor(&espera.agente) else { return };
     if espera.hasta_unix > ahora + MAXIMA_ESPERA_SECS {
@@ -90,7 +98,7 @@ fn rotar_en(o: &mut Objetivo, i: usize, data: &Path, home: &Path, ahora: u64) {
     let libre = [actual, PREDETERMINADA.into()].into_iter()
         .chain(lista.into_iter().map(|c| c.id))
         .find(|id| !agotadas.contains_key(&clave(id))
-            && almacen.ruta(id).is_ok_and(|ruta| puede_trabajar(tipo, &ruta)));
+            && almacen.ruta(id).is_ok_and(|ruta| perfil_disponible(tipo, id, &ruta)));
     let Some(nueva) = libre else { return };
 
     match indice {

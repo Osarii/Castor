@@ -140,6 +140,21 @@ fn ahora_ms() -> u64 {
 pub(crate) fn es_espera(ev: &crate::evidence::EvidenciaCorrida) -> bool {
     ev.error.iter().chain(ev.reason.iter()).any(|e| e.starts_with("CEREBRO_CUPOS_ESPERA:"))
 }
+/// Si la evidencia es una espera por cuota de una cuenta (no tope diario, presupuesto ni almacén),
+/// devuelve el proveedor y el reinicio Unix opcional.
+pub(crate) fn espera_de_cuenta(ev: &crate::evidence::EvidenciaCorrida) -> Option<(String, Option<u64>)> {
+    ev.error.iter().chain(ev.reason.iter()).find_map(|texto| {
+        let resto = texto.strip_prefix("CEREBRO_CUPOS_ESPERA:")?.trim();
+        let (cabeza, cola) = resto.split_once(" sin cuota;")?;
+        let agente = cabeza.trim();
+        if !matches!(agente, "codex" | "claude" | "agy") {
+            return None;
+        }
+        let hasta = cola.split(';').map(str::trim)
+            .find_map(|p| p.strip_prefix("reinicio en Unix ")?.trim().parse::<u64>().ok());
+        Some((agente.to_string(), hasta))
+    })
+}
 pub(crate) fn conciliar(o: &mut crate::objetivos::Objetivo, i: usize, ev: &crate::evidence::EvidenciaCorrida) -> bool {
     if !es_espera(ev) { return false; }
     let t = &mut o.tareas[i];

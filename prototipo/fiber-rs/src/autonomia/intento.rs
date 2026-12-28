@@ -294,7 +294,9 @@ pub(super) fn aplicar_resultado(
             });
         }
     }
-    if crate::cerebro::cupos::conciliar(obj, i, evidencia) { return Ok(()) }
+    if conciliar_cupos_con(obj, i, evidencia, data, crate::cuota_espera::ahora_secs(), crate::rotacion_cuentas::rotar) {
+        return Ok(());
+    }
     if crate::cuota_espera::conciliar(obj, i, evidencia) {
         crate::rotacion_cuentas::rotar(obj, i, data);
         return Ok(())
@@ -389,6 +391,41 @@ pub(super) fn aplicar_resultado(
         obj.pausado = true;
     }
     Ok(())
+}
+
+fn conciliar_cupos_con(
+    obj: &mut Objetivo,
+    i: usize,
+    evidencia: &EvidenciaCorrida,
+    data: &Path,
+    ahora: u64,
+    rotar: impl FnOnce(&mut Objetivo, usize, &Path),
+) -> bool {
+    let pausado_antes = obj.pausado;
+    if !crate::cerebro::cupos::conciliar(obj, i, evidencia) {
+        return false;
+    }
+    if let Some((agente, hasta)) = crate::cerebro::cupos::espera_de_cuenta(evidencia) {
+        let (hasta_unix, hora_conocida) = match hasta {
+            Some(ts) if ts > ahora => (ts, true),
+            _ => (ahora.saturating_add(crate::cuota_espera::INTERVALO_REINTENTO_SECS), false),
+        };
+        let motivo_cupos = obj.tareas[i].motivo.clone();
+        obj.tareas[i].espera_cuota = Some(crate::objetivos::EsperaCuota {
+            agente,
+            hasta_unix,
+            hora_conocida,
+        });
+        rotar(obj, i, data);
+        if obj.tareas[i].espera_cuota.is_none() {
+            obj.tareas[i].estado = EstadoTarea::Pendiente;
+            obj.pausado = pausado_antes;
+        } else {
+            obj.tareas[i].espera_cuota = None;
+            obj.tareas[i].motivo = motivo_cupos;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

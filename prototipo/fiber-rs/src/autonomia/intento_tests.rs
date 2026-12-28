@@ -197,3 +197,147 @@ fn el_reintento_lleva_la_pista_solo_si_hubo_un_comando_negado() {
     tarea.motivo = format!("BLOCKED: Antigravity {}: find .", crate::proveedor_real::MARCA_COMANDO_NEGADO);
     assert!(pista_comando_negado(&data, tarea, &manifiesto).unwrap().contains("list_dir"));
 }
+
+fn objetivo_cupos_rotacion(pausado: bool, cuenta_fijada: Option<&str>) -> Objetivo {
+    let entrada: NuevoObjetivo = serde_json::from_value(json!({
+        "solicitud_id": uuid::Uuid::new_v4().to_string(), "titulo": "Cupos rotación",
+        "politica": {"modo": "autonomo_controlado", "intentos_por_agente": 3,
+            "intentos_totales": 6, "sustituciones": 0, "estancamiento": 2},
+        "tareas": [{"id": "fase", "criterio": "ok", "cuenta": cuenta_fijada, "variantes": [{
+            "agente": "codex", "manifiesto": {
+                "schema": "orchestor.mission/v1", "objective": "ok",
+                "project": {"id": "p", "repo": "/tmp/p", "base_commit": "a".repeat(40)},
+                "authorized_files": ["src/main.rs"],
+                "assignments": [{"id": "fase", "agent": "codex", "write_scope": ["src/main.rs"]}]
+            }
+        }]}]
+    })).unwrap();
+    let mut o = entrada.construir();
+    o.pausado = pausado;
+    o.tareas[0].estado = EstadoTarea::EnCurso;
+    o.tareas[0].mision = Some("m1".into());
+    o.tareas[0].intentos = 1;
+    o.tareas[0].intentos_agente = 1;
+    crate::rotacion_cuentas::registrar(&mut o, 0);
+    o
+}
+
+fn evidencia_cupos(error: &str) -> EvidenciaCorrida {
+    let m: ManifiestoMision = serde_json::from_value(json!({
+        "schema": "orchestor.mission/v1", "objective": "ok",
+        "project": {"id": "p", "repo": "/tmp/p", "base_commit": "a".repeat(40)},
+        "authorized_files": ["src/main.rs"],
+        "assignments": [{"id": "fase", "agent": "codex", "write_scope": ["src/main.rs"]}]
+    })).unwrap();
+    evidencia_fallida("m1", &m, error.into())
+}
+
+#[test]
+fn cupos_espera_rota_y_conserva_pausado() {
+    let ahora = 1_750_000_000u64;
+    let error = "CEREBRO_CUPOS_ESPERA: codex sin cuota; reinicio en Unix 1750003600";
+
+    // pausado = false -> rota y sigue false
+    let data = std::env::temp_dir().join(format!("cupos-rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = crate::cuentas_agente::AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("cuenta-2").unwrap();
+    std::fs::create_dir_all(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(almacen.ruta("cuenta-2").unwrap().join("auth.json"), "{}").unwrap();
+    let mut o = objetivo_cupos_rotacion(false, None);
+    let ev = evidencia_cupos(error);
+    assert!(conciliar_cupos_con(&mut o, 0, &ev, &data, ahora, |o, i, d| {
+        crate::rotacion_cuentas::rotar_en(o, i, d, &data, ahora);
+    }));
+    assert!(!o.pausado);
+    assert_eq!(o.cuenta_codex.as_deref(), Some("cuenta-2"));
+    assert_eq!(o.tareas[0].estado, EstadoTarea::Pendiente);
+    assert!(o.tareas[0].espera_cuota.is_none());
+    assert_eq!(o.avisos.len(), 1);
+    let _ = std::fs::remove_dir_all(&data);
+
+    // pausado = true -> rota y sigue true
+    let data = std::env::temp_dir().join(format!("cupos-rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = crate::cuentas_agente::AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("cuenta-2").unwrap();
+    std::fs::create_dir_all(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(almacen.ruta("cuenta-2").unwrap().join("auth.json"), "{}").unwrap();
+    let mut o = objetivo_cupos_rotacion(true, None);
+    assert!(conciliar_cupos_con(&mut o, 0, &ev, &data, ahora, |o, i, d| {
+        crate::rotacion_cuentas::rotar_en(o, i, d, &data, ahora);
+    }));
+    assert!(o.pausado);
+    assert_eq!(o.cuenta_codex.as_deref(), Some("cuenta-2"));
+    assert_eq!(o.tareas[0].estado, EstadoTarea::Pendiente);
+    assert!(o.tareas[0].espera_cuota.is_none());
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+#[test]
+fn cupos_espera_sin_otra_cuenta_o_tope_diario_o_fijada_no_rota() {
+    let ahora = 1_750_000_000u64;
+    let error = "CEREBRO_CUPOS_ESPERA: codex sin cuota; reinicio en Unix 1750003600";
+
+    // Todas agotadas -> queda exactamente como hoy
+    let data = std::env::temp_dir().join(format!("cupos-rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = crate::cuentas_agente::AlmacenCuentas::nuevo(&data, &data);
+    std::fs::create_dir_all(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap()).unwrap();
+    let mut o = objetivo_cupos_rotacion(false, None);
+    let ev = evidencia_cupos(error);
+    assert!(conciliar_cupos_con(&mut o, 0, &ev, &data, ahora, |o, i, d| {
+        crate::rotacion_cuentas::rotar_en(o, i, d, &data, ahora);
+    }));
+    assert!(o.pausado);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].motivo, error);
+    assert!(o.tareas[0].espera_cuota.is_none());
+    let _ = std::fs::remove_dir_all(&data);
+
+    // Dos perfiles con la misma huella no se alternan
+    let data = std::env::temp_dir().join(format!("cupos-rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = crate::cuentas_agente::AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("clon").unwrap();
+    let misma = r#"{"tokens":{"account_id":"misma-huella"}}"#;
+    std::fs::create_dir_all(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap().join("auth.json"), misma).unwrap();
+    std::fs::write(almacen.ruta("clon").unwrap().join("auth.json"), misma).unwrap();
+    let mut o = objetivo_cupos_rotacion(false, None);
+    assert!(conciliar_cupos_con(&mut o, 0, &ev, &data, ahora, |o, i, d| {
+        crate::rotacion_cuentas::rotar_en(o, i, d, &data, ahora);
+    }));
+    assert!(o.pausado);
+    assert_eq!(o.cuenta_codex, None);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].motivo, error);
+    assert!(o.tareas[0].espera_cuota.is_none());
+    let _ = std::fs::remove_dir_all(&data);
+
+    // Tope diario no rota
+    let data = std::env::temp_dir().join(format!("cupos-rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = crate::cuentas_agente::AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("cuenta-2").unwrap();
+    std::fs::create_dir_all(almacen.ruta(crate::cuentas_agente::PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(almacen.ruta("cuenta-2").unwrap().join("auth.json"), "{}").unwrap();
+    let mut o = objetivo_cupos_rotacion(false, None);
+    let tope = "CEREBRO_CUPOS_ESPERA: tope diario de invocaciones alcanzado; vuelve después de las 00:00 UTC";
+    let ev_tope = evidencia_cupos(tope);
+    assert!(conciliar_cupos_con(&mut o, 0, &ev_tope, &data, ahora, |_, _, _| {
+        panic!("tope diario no debe rotar");
+    }));
+    assert!(o.pausado);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].motivo, tope);
+    assert_eq!(o.cuenta_codex, None);
+    let _ = std::fs::remove_dir_all(&data);
+
+    // Cuenta fijada no rota
+    let mut o = objetivo_cupos_rotacion(false, Some(crate::cuentas_agente::PREDETERMINADA));
+    assert!(conciliar_cupos_con(&mut o, 0, &ev, &data, ahora, |o, i, d| {
+        crate::rotacion_cuentas::rotar_en(o, i, d, &data, ahora);
+    }));
+    assert!(o.pausado);
+    assert_eq!(o.cuenta_codex, None);
+    assert_eq!(o.tareas[0].estado, EstadoTarea::EsperandoAprobacion);
+    assert_eq!(o.tareas[0].motivo, error);
+    assert!(o.tareas[0].espera_cuota.is_none());
+    let _ = std::fs::remove_dir_all(&data);
+}

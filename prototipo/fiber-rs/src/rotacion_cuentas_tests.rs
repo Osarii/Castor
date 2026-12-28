@@ -23,6 +23,7 @@ fn agotar(o: &mut Objetivo, data: &Path, ahora: u64) {
 fn pasa_a_la_otra_cuenta_y_espera_solo_cuando_todas_se_agotan() {
     let data = std::env::temp_dir().join(format!("rotar-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(data.join("cuentas-codex/cuenta-2")).unwrap();
+    std::fs::write(data.join("cuentas-codex/cuenta-2/auth.json"), "{}").unwrap();
     std::fs::create_dir_all(data.join(".codex")).unwrap();
     std::fs::write(data.join("cuentas_codex.json"),
         r#"[{"id":"cuenta-2","nombre":"cuenta 2","creada":"2026-12-14T00:00:00Z"}]"#).unwrap();
@@ -96,5 +97,43 @@ fn claude_no_rota_a_una_cuenta_sin_sesion() {
         || std::env::var_os("ANTHROPIC_API_KEY").is_some() || std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN").is_some());
     std::fs::write(cuenta.join("oauth-token"), "x").unwrap();
     assert!(puede_trabajar(Proveedor::Claude, &cuenta));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+#[test]
+fn codex_sin_auth_json_no_se_elige() {
+    let data = std::env::temp_dir().join(format!("rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("sin-auth").unwrap();
+    almacen.crear("con-auth").unwrap();
+    let con_auth = almacen.ruta("con-auth").unwrap();
+    std::fs::create_dir_all(almacen.ruta(PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(con_auth.join("auth.json"), "{}").unwrap();
+
+    assert!(!perfil_disponible(Proveedor::Codex, "sin-auth", &almacen.ruta("sin-auth").unwrap()));
+    assert!(perfil_disponible(Proveedor::Codex, "con-auth", &con_auth));
+    assert!(perfil_disponible(Proveedor::Codex, PREDETERMINADA, &almacen.ruta(PREDETERMINADA).unwrap()));
+
+    let mut o = objetivo();
+    agotar(&mut o, &data, 1000);
+    assert_eq!(o.cuenta_codex.as_deref(), Some("con-auth"));
+    assert!(o.tareas[0].espera_cuota.is_none());
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+#[test]
+fn cuenta_fijada_no_rota() {
+    let data = std::env::temp_dir().join(format!("rotar-{}", uuid::Uuid::new_v4()));
+    let almacen = AlmacenCuentas::nuevo(&data, &data);
+    almacen.crear("cuenta-2").unwrap();
+    std::fs::create_dir_all(almacen.ruta(PREDETERMINADA).unwrap()).unwrap();
+    std::fs::write(almacen.ruta("cuenta-2").unwrap().join("auth.json"), "{}").unwrap();
+
+    let mut o = objetivo();
+    o.tareas[0].cuenta = Some(PREDETERMINADA.into());
+    agotar(&mut o, &data, 1000);
+    assert_eq!(o.cuenta_codex, None);
+    assert!(o.tareas[0].espera_cuota.is_some());
+    assert!(o.avisos.is_empty());
     let _ = std::fs::remove_dir_all(&data);
 }
