@@ -1,8 +1,19 @@
+use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs,
+    io::Write,
     path::{Component, Path, PathBuf},
-    process::Command,
+    process::{Command, Output, Stdio},
 };
+
+const REF_LOCKS: &str = "refs/quimera/locks";
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct LockResuelto {
+    ultimo_commit: String,
+    hash: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CambioGit {
@@ -40,6 +51,10 @@ pub(crate) fn git_crudo(repo: &Path, args: &[&str]) -> Result<String, String> {
         .args(args)
         .output()
         .map_err(|e| format!("No se pudo ejecutar git: {e}"))?;
+    salida_git(salida, args)
+}
+
+fn salida_git(salida: Output, args: &[&str]) -> Result<String, String> {
     if !salida.status.success() {
         let stderr = String::from_utf8_lossy(&salida.stderr).trim().to_owned();
         return Err(if stderr.is_empty() {
@@ -78,12 +93,83 @@ pub(crate) fn registrar_instalacion(repo: &Path, commit: &str) -> Result<(), Str
     Ok(())
 }
 
-pub(crate) fn lockfile_propio(repo: &Path, ruta: &str) -> Result<bool, String> {
-    let Ok(propio) = git_trim(repo, &["rev-parse", "--verify", "refs/quimera/dependencias"]) else { return Ok(false); };
-    let ultimo = git_trim(repo, &["log", "-1", "--format=%H", "--", ruta])?;
-    if propio != ultimo { return Ok(false); }
-    let esperado = git_trim(repo, &["rev-parse", &format!("{propio}:{ruta}")])?;
-    Ok(git_trim(repo, &["hash-object", "--no-filters", "--", ruta])? == esperado)
+pub(crate) fn registro_locks(repo: &Path) -> BTreeMap<String, LockResuelto> {
+    git_crudo(repo, &["cat-file", "blob", REF_LOCKS])
+        .ok()
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
+}
+
+fn ultimo_commit_lock(repo: &Path, ruta: &str) -> Result<String, String> {
+    git_trim(repo, &["log", "-1", "--format=%H", "--", ruta])
+}
+
+pub(crate) fn hash_lock(repo: &Path, ruta: &str) -> Result<String, String> {
+    git_trim(repo, &["hash-object", "--no-filters", "--", ruta])
+}
+
+pub(crate) fn lockfile_propio(
+    repo: &Path,
+    ruta: &str,
+    registro: &BTreeMap<String, LockResuelto>,
+) -> Result<bool, String> {
+    let propio = git_trim(repo, &["rev-parse", "--verify", "refs/quimera/dependencias"]).ok();
+    let registrado = registro.get(ruta);
+    if propio.is_none() && registrado.is_none() {
+        return Ok(false);
+    }
+    let ultimo = ultimo_commit_lock(repo, ruta)?;
+    if propio.as_deref() == Some(ultimo.as_str()) {
+        let Ok(esperado) = git_trim(repo, &["rev-parse", &format!("{ultimo}:{ruta}")]) else {
+            return Ok(false);
+        };
+        if hash_lock(repo, ruta)? == esperado {
+            return Ok(true);
+        }
+    }
+    if let Some(lock) = registrado
+        && lock.ultimo_commit == ultimo
+    {
+        return Ok(hash_lock(repo, ruta)? == lock.hash);
+    }
+    Ok(false)
+}
+
+pub(crate) fn registrar_locks(
+    repo: &Path,
+    rutas: impl IntoIterator<Item = String>,
+) -> Result<(), String> {
+    let mut registro = registro_locks(repo);
+    let mut actualizado = false;
+    for ruta in rutas {
+        if ruta_sin_enlaces(repo, &ruta)?.is_file() {
+            let ultimo_commit = ultimo_commit_lock(repo, &ruta)?;
+            let hash = hash_lock(repo, &ruta)?;
+            registro.insert(ruta, LockResuelto { ultimo_commit, hash });
+            actualizado = true;
+        }
+    }
+    if !actualizado {
+        return Ok(());
+    }
+
+    let json = serde_json::to_vec(&registro).map_err(|e| e.to_string())?;
+    let args = ["hash-object", "-w", "--stdin"];
+    let mut proceso = comando_git(repo)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("No se pudo ejecutar git: {e}"))?;
+    let escritura = proceso.stdin.take().unwrap().write_all(&json);
+    let salida = proceso
+        .wait_with_output()
+        .map_err(|e| format!("No se pudo ejecutar git: {e}"))?;
+    let blob = salida_git(salida, &args)?;
+    escritura.map_err(|e| e.to_string())?;
+    git_trim(repo, &["update-ref", REF_LOCKS, blob.trim()])?;
+    Ok(())
 }
 
 pub(crate) fn rama_actual(repo: &Path) -> Result<Option<String>, String> {

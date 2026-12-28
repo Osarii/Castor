@@ -367,13 +367,24 @@ fn instalar_interno(
     }).collect::<Result<_, String>>()?;
 
     // Un lock ajeno no demuestra una resolución segura: el gestor debe regenerarlo.
+    let registro = git::registro_locks(&raiz);
+    let mut locks_resueltos = BTreeSet::new();
     let mut locks_borrados = BTreeSet::new();
+    let mut cargo_base_ajeno = None;
     for ruta in &plan.lockfiles_permitidos {
         let archivo = git::ruta_sin_enlaces(&raiz, ruta)?;
-        // Al agregar crates, Cargo usa el lock anterior para conservar las versiones compatibles.
-        if Some(ruta.as_str()) != lock_cargo_a_actualizar && archivo.is_file() && !git::lockfile_propio(&raiz, ruta)? {
+        if !archivo.is_file() {
+            continue;
+        }
+        if git::lockfile_propio(&raiz, ruta, &registro)? {
+            locks_resueltos.insert(ruta.clone());
+        } else if Some(ruta.as_str()) == lock_cargo_a_actualizar {
+            // Al agregar crates, Cargo usa el lock anterior para conservar las versiones compatibles.
+            cargo_base_ajeno = Some((ruta, git::hash_lock(&raiz, ruta)?));
+        } else {
             fs::remove_file(archivo).map_err(|e| format!("No se pudo regenerar {ruta}: {e}"))?;
             locks_borrados.insert(Path::new(ruta));
+            locks_resueltos.insert(ruta.clone());
         }
     }
 
@@ -477,15 +488,10 @@ fn instalar_interno(
         git::git_crudo(&raiz, &["add", "--force", "--", ruta])?;
     }
     let mut cambios = git::estado_cambios(&raiz)?;
-    if cambios.is_empty() {
-        let commit = if !locks_borrados.is_empty() {
-            let commit = git::confirmar_lockfiles(&raiz, &[], MENSAJE_COMMIT)?;
-            git::registrar_instalacion(&raiz, &commit)?;
-            Some(commit)
-        } else { None };
+    if cambios.is_empty() && locks_borrados.is_empty() {
         return Ok(ResultadoInstalacion {
             lockfiles: Vec::new(),
-            commit,
+            commit: None,
             duracion_ms: inicio.elapsed().as_millis() as u64,
         });
     }
@@ -544,8 +550,21 @@ fn instalar_interno(
 
     lockfiles.sort();
     lockfiles.dedup();
+    for ruta in &lockfiles {
+        if es_lockfile(ruta) && plan.lockfiles_permitidos.contains(ruta) {
+            locks_resueltos.insert(ruta.clone());
+        }
+    }
+    if let Some((ruta, hash_previo)) = cargo_base_ajeno
+        && locks_resueltos.contains(ruta)
+        && git::hash_lock(&raiz, ruta)? == hash_previo
+    {
+        locks_resueltos.remove(ruta);
+    }
+
     let commit = git::confirmar_lockfiles(&raiz, &lockfiles, MENSAJE_COMMIT)?;
     git::registrar_instalacion(&raiz, &commit)?;
+    git::registrar_locks(&raiz, locks_resueltos)?;
     lockfiles.retain(|ruta| es_lockfile(ruta) && raiz.join(ruta).is_file());
 
     Ok(ResultadoInstalacion {

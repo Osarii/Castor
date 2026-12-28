@@ -655,6 +655,58 @@ fn bun_reemplaza_lock_binario_ajeno_por_lock_de_texto() {
 }
 
 #[test]
+fn bun_borra_un_lock_binario_ignorado_recreado_tras_el_reemplazo() {
+    let repo = RepoTemporal::nuevo("bun-lock-binario-recreado");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir(".gitignore", "/bun.lockb\n");
+    repo.escribir("bun.lockb", "lock binario ajeno");
+    git(&repo.ruta, &["add", "-f", "--", "bun.lockb"]);
+    let inicial = repo.confirmar_todo("lock binario ajeno e ignorado");
+
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let conversion = opciones_conversion_simulada("Bun", "bun.lockb", "bun.lock");
+    let primero = instalar(&repo.ruta, &plan, &conversion).unwrap();
+    let commit = primero.commit.unwrap();
+    assert_eq!(primero.lockfiles, ["bun.lock"]);
+    assert_eq!(
+        git(
+            &repo.ruta,
+            &["diff", "--name-status", &inicial, &commit, "--", "bun.lockb"],
+        ),
+        "D\tbun.lockb"
+    );
+    assert!(!repo.ruta.join("bun.lockb").exists());
+
+    repo.escribir("bun.lockb", "lock binario recreado");
+    assert_eq!(git(&repo.ruta, &["check-ignore", "bun.lockb"]), "bun.lockb");
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            assert_eq!(cmd.ecosistema, "Bun");
+            assert!(!cmd.repo.join("bun.lockb").exists());
+            assert_eq!(
+                fs::read_to_string(cmd.repo.join("bun.lock")).unwrap(),
+                "lock regenerado\n"
+            );
+            Ok(exito())
+        },
+    })
+    .verificar_faltantes(false);
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    instalar(&repo.ruta, &plan, &opciones).unwrap();
+    assert!(!repo.ruta.join("bun.lockb").exists());
+    assert_eq!(
+        fs::read_to_string(repo.ruta.join("bun.lock")).unwrap(),
+        "lock regenerado\n"
+    );
+
+    let head = git(&repo.ruta, &["rev-parse", "HEAD"]);
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let tercero = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    assert!(tercero.commit.is_none());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
 fn npm_reemplaza_shrinkwrap_ajeno_por_package_lock() {
     let repo = RepoTemporal::nuevo("npm-cambia-lock");
     repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
@@ -835,4 +887,215 @@ fn bun_rechaza_la_eliminacion_de_un_lock_propio_aunque_haya_reemplazo() {
         fs::write(cmd.repo.join("bun.lock"), "lock regenerado").unwrap();
         Ok(exito())
     });
+}
+
+fn refs_quimera(repo: &RepoTemporal) -> String {
+    git(&repo.ruta, &["for-each-ref", "refs/quimera/"])
+}
+
+fn bun_simulado(regenerar: bool) -> OpcionesInstalacion {
+    OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: move |cmd: &ComandoInstalacion| {
+            let lock = cmd.repo.join("bun.lock");
+            if regenerar {
+                assert!(!lock.exists());
+                fs::write(lock, "lock resuelto\n").unwrap();
+            } else {
+                assert_eq!(fs::read_to_string(lock).unwrap(), "lock resuelto\n");
+            }
+            Ok(exito())
+        },
+    })
+}
+
+#[test]
+fn lock_ajeno_regenerado_identico_se_conserva_hasta_que_otro_commit_lo_toque() {
+    let repo = RepoTemporal::nuevo("lock-identico");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("bun.lock", "lock resuelto\n");
+    let inicial = repo.confirmar_todo("lock ajeno");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+
+    let primero = instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap();
+    let commit = primero.commit.unwrap();
+    assert_ne!(commit, inicial);
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD^"]), inicial);
+    assert!(git(&repo.ruta, &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]).is_empty());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "refs/quimera/dependencias"]), commit);
+    assert_eq!(git(&repo.ruta, &["cat-file", "-t", "refs/quimera/locks"]), "blob");
+    let refs = refs_quimera(&repo);
+
+    for _ in 0..2 {
+        assert!(instalar(&repo.ruta, &plan, &bun_simulado(false)).unwrap().commit.is_none());
+        assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit);
+        assert_eq!(refs_quimera(&repo), refs);
+    }
+
+    repo.escribir("bun.lock", "edición ajena\n");
+    repo.confirmar_todo("otra persona editó el lock");
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap().commit.is_some());
+
+    repo.escribir("bun.lock", "segunda edición ajena\n");
+    repo.confirmar_todo("otra persona volvió a editar el lock");
+    repo.escribir("bun.lock", "lock resuelto\n");
+    repo.confirmar_todo("otra persona restauró el contenido anterior");
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap().commit.is_some());
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(false)).unwrap().commit.is_none());
+}
+
+#[test]
+fn lock_ignorado_se_conserva_hasta_que_cambie_su_contenido() {
+    let repo = RepoTemporal::nuevo("lock-ignorado");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir(".gitignore", "/bun.lock\n");
+    repo.escribir("bun.lock", "lock resuelto\n");
+    repo.confirmar_todo("proyecto que ignora el lock");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+
+    let primero = instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap();
+    let commit = primero.commit.unwrap();
+    let refs = refs_quimera(&repo);
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(false)).unwrap().commit.is_none());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit);
+    assert_eq!(refs_quimera(&repo), refs);
+
+    repo.escribir("bun.lock", "edición sin commit\n");
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap().commit.is_some());
+    assert!(instalar(&repo.ruta, &plan, &bun_simulado(false)).unwrap().commit.is_none());
+}
+
+#[test]
+fn cada_lock_conserva_su_procedencia_si_solo_el_otro_cambia() {
+    let repo = RepoTemporal::nuevo("locks-independientes");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("bun.lock", "lock resuelto\n");
+    repo.escribir("rust/Cargo.toml", MANIFIESTO_CARGO);
+    repo.escribir("rust/src/lib.rs", "");
+    repo.escribir("rust/Cargo.lock", "lock ajeno\n");
+    repo.confirmar_todo("locks ajenos");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    assert_eq!(plan.pasos.len(), 2);
+
+    let instalar_locks = |regenerar_bun: bool, regenerar_cargo: bool| {
+        let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+            accion: move |cmd: &ComandoInstalacion| {
+                let (ruta, regenerar) = match cmd.ecosistema.as_str() {
+                    "Bun" => ("bun.lock", regenerar_bun),
+                    "Cargo" => ("rust/Cargo.lock", regenerar_cargo),
+                    otro => panic!("Gestor inesperado: {otro}"),
+                };
+                let lock = cmd.repo.join(ruta);
+                if regenerar {
+                    assert!(!lock.exists(), "{ruta}");
+                    fs::write(lock, "lock resuelto\n").unwrap();
+                } else {
+                    assert_eq!(fs::read_to_string(lock).unwrap(), "lock resuelto\n", "{ruta}");
+                }
+                Ok(exito())
+            },
+        });
+        instalar(&repo.ruta, &plan, &opciones).unwrap()
+    };
+    let primero = instalar_locks(true, true);
+    assert!(primero.commit.is_some());
+    assert_eq!(primero.lockfiles, ["rust/Cargo.lock"]);
+    assert!(instalar_locks(false, false).commit.is_none());
+
+    repo.escribir("bun.lock", "edición ajena\n");
+    repo.confirmar_todo("otra persona editó solo el lock de Bun");
+    let regenerado = instalar_locks(true, false);
+    assert!(regenerado.commit.is_some());
+    assert_eq!(regenerado.lockfiles, ["bun.lock"]);
+    assert!(instalar_locks(false, false).commit.is_none());
+}
+
+#[test]
+fn cargo_real_con_lock_ajeno_identico_solo_crea_un_commit() {
+    let repo = RepoTemporal::nuevo("cargo-lock-identico");
+    let lock = crear_lock_cargo_ajeno(&repo);
+    repo.escribir("Cargo.lock", &lock);
+    let inicial = repo.confirmar_todo("lock idéntico al que genera Cargo");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    let opciones = OpcionesInstalacion::default();
+
+    let primero = instalar(&repo.ruta, &plan, &opciones).unwrap();
+    let commit = primero.commit.unwrap();
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD^"]), inicial);
+    assert!(primero.lockfiles.is_empty());
+    comprobar_lock_cargo_regenerado(&repo, &lock);
+
+    let refs = refs_quimera(&repo);
+    assert!(instalar(&repo.ruta, &plan, &opciones).unwrap().commit.is_none());
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), commit);
+    assert_eq!(refs_quimera(&repo), refs);
+}
+
+#[test]
+fn una_instalacion_revertida_no_actualiza_el_registro_de_locks() {
+    let repo = RepoTemporal::nuevo("registro-lock-fallo");
+    repo.escribir("package.json", r#"{"name":"app-prueba"}"#);
+    repo.escribir("bun.lock", "lock resuelto\n");
+    repo.confirmar_todo("lock ajeno");
+    let plan = planificar(&repo.ruta).unwrap().unwrap();
+    instalar(&repo.ruta, &plan, &bun_simulado(true)).unwrap();
+    let registro = git(&repo.ruta, &["rev-parse", "refs/quimera/locks"]);
+
+    repo.escribir("bun.lock", "edición ajena\n");
+    let head = repo.confirmar_todo("lock editado");
+    let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+        accion: |cmd: &ComandoInstalacion| {
+            let lock = cmd.repo.join("bun.lock");
+            assert!(!lock.exists());
+            fs::write(lock, "lock resuelto\n").unwrap();
+            fs::write(cmd.repo.join("archivo-ajeno"), "fuera del catálogo").unwrap();
+            Ok(exito())
+        },
+    });
+    assert!(instalar(&repo.ruta, &plan, &opciones).unwrap_err().contains("fue revertida"));
+    assert_eq!(git(&repo.ruta, &["rev-parse", "refs/quimera/locks"]), registro);
+    assert_eq!(git(&repo.ruta, &["rev-parse", "HEAD"]), head);
+    assert_eq!(fs::read_to_string(repo.ruta.join("bun.lock")).unwrap(), "edición ajena\n");
+    assert!(!repo.ruta.join("archivo-ajeno").exists());
+}
+
+#[test]
+fn cargo_ajeno_usado_como_base_sin_cambios_no_se_registra() {
+    for ignorado in [false, true] {
+        let repo = RepoTemporal::nuevo("cargo-base-ajena");
+        repo.escribir("Cargo.toml", MANIFIESTO_CARGO);
+        repo.escribir("src/lib.rs", "");
+        if ignorado {
+            repo.escribir(".gitignore", "/Cargo.lock\n");
+        }
+        repo.escribir("Cargo.lock", "lock ajeno\n");
+        repo.confirmar_todo("proyecto con lock ajeno");
+        let cargo = ProyectoCargo::desde_fases([["src/lib.rs"]]);
+        let dep = instalador_rs::Dependencia {
+            nombre: "itoa".into(),
+            version: "1".into(),
+            desarrollo: false,
+            ecosistema: "cargo".into(),
+        };
+        let opciones = OpcionesInstalacion::con_ejecutor(EjecutorSimulado {
+            accion: |cmd: &ComandoInstalacion| {
+                assert_eq!(fs::read_to_string(cmd.repo.join("Cargo.lock")).unwrap(), "lock ajeno\n");
+                if cmd.comando.starts_with("cargo add ") {
+                    fs::write(
+                        cmd.repo.join("Cargo.toml"),
+                        format!("{MANIFIESTO_CARGO}\n[dependencies]\nitoa = \"1\"\n"),
+                    )
+                    .unwrap();
+                } else {
+                    assert_eq!(cmd.comando, "cargo fetch");
+                }
+                Ok(exito())
+            },
+        });
+
+        let resultado = instalar_proyecto_con_cargo(&repo.ruta, &[dep], Some(&cargo), &opciones)
+            .unwrap()
+            .unwrap();
+        assert!(resultado.commit.is_some());
+        assert!(git(&repo.ruta, &["for-each-ref", "refs/quimera/locks"]).is_empty());
+    }
 }
