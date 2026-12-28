@@ -128,7 +128,7 @@ fn aviso_choque_con_sueltos(rutas: &[String], automatico: bool) -> String {
 
 fn rutas_en_choque(repo: &Path, destino: &str, tip: &str) -> Result<Vec<String>, String> {
     // Sin exclusiones: Git también debe proteger las rutas ignoradas, incluidas las de herramientas.
-    let sueltos = git_seguro_bytes_con_indice(repo, &["ls-files", "--others", "--directory", "-z"], None)?;
+    let sueltos = git_seguro_bytes_con_indice(repo, &["ls-files", "--others", "--directory", "--no-empty-directory", "-z"], None)?;
     if sueltos.is_empty() {
         return Ok(vec![]);
     }
@@ -548,4 +548,53 @@ fn reejecutar(store: &mut dyn ObjetivosStore, data: &Path, objetivo_id: &str, ti
 pub(crate) fn reintentar_destrabador(store: &mut dyn ObjetivosStore, data: &Path, id: &str, tid: &str,
     ajuste: crate::objetivo_alcance::AjusteIntento, historial: crate::destrabador::Historial, esperado: &Objetivo) -> Result<Objetivo, String> {
     reejecutar(store, data, id, tid, Reejecucion::FalloConCandidato, Some(ajuste), Some((historial, esperado)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn preparar_repo() -> (std::path::PathBuf, String, String) {
+        let repo = std::env::temp_dir().join(format!("integracion-choque-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| git_seguro(&repo, args).unwrap();
+        git(&["init", "-b", "main"]);
+        git(&["config", "user.name", "Prueba"]);
+        git(&["config", "user.email", "prueba@local.invalid"]);
+        std::fs::write(repo.join(".gitignore"), "dir/ignorado.txt\n").unwrap();
+        git(&["add", ".gitignore"]);
+        git(&["commit", "-m", "base"]);
+        let base = head_sha(&repo).unwrap();
+        git(&["checkout", "-b", "fase"]);
+        std::fs::create_dir_all(repo.join("dir/sub")).unwrap();
+        std::fs::write(repo.join("dir/sub/nuevo.txt"), "fase").unwrap();
+        std::fs::write(repo.join("suelto.txt"), "fase").unwrap();
+        git(&["add", "dir/sub/nuevo.txt", "suelto.txt"]);
+        git(&["commit", "-m", "fase"]);
+        let tip = head_sha(&repo).unwrap();
+        git(&["checkout", "main"]);
+        (repo, base, tip)
+    }
+
+    #[test]
+    fn carpetas_vacias_no_frenan_y_archivos_sueltos_o_ignorados_si() {
+        let (repo, base, tip) = preparar_repo();
+
+        // Carpeta vacía y anidada vacía no son choque
+        std::fs::create_dir_all(repo.join("dir/sub")).unwrap();
+        assert!(rutas_en_choque(&repo, &base, &tip).unwrap().is_empty());
+
+        // Carpeta con archivo ignorado en la ruta frena
+        std::fs::write(repo.join("dir/ignorado.txt"), "local").unwrap();
+        let choques = rutas_en_choque(&repo, &base, &tip).unwrap();
+        assert_eq!(choques, vec!["dir/sub/nuevo.txt"]);
+
+        // Archivo suelto en la ruta frena
+        std::fs::remove_file(repo.join("dir/ignorado.txt")).unwrap();
+        std::fs::write(repo.join("suelto.txt"), "local").unwrap();
+        let choques = rutas_en_choque(&repo, &base, &tip).unwrap();
+        assert_eq!(choques, vec!["suelto.txt"]);
+
+        let _ = std::fs::remove_dir_all(&repo);
+    }
 }
